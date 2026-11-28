@@ -6,6 +6,7 @@ import {
   byTypeOrder,
   filamentLabel,
   materialLabel,
+  mergeTypeOrder,
   randomTagId,
 } from './print-materials';
 
@@ -61,5 +62,26 @@ describe(byTypeOrder.name, () => {
     const types = ['TPU 95A', 'ASA', 'PLA Basic'];
 
     expect(types.toSorted(byTypeOrder(['PLA Basic']))).toEqual(['PLA Basic', 'ASA', 'TPU 95A']);
+  });
+});
+
+describe(mergeTypeOrder.name, () => {
+  it('leaves the order alone when nothing moved', () => {
+    expect(mergeTypeOrder(['PLA Basic', 'PETG HF'], ['PETG HF'])).toEqual(['PLA Basic', 'PETG HF']);
+  });
+
+  it('keeps unused types in their slot while reordering the rest', () => {
+    const saved = ['PLA Basic', 'ASA', 'PETG HF', 'TPU'];
+
+    expect(mergeTypeOrder(saved, ['TPU', 'PLA Basic', 'PETG HF'])).toEqual([
+      'TPU',
+      'ASA',
+      'PLA Basic',
+      'PETG HF',
+    ]);
+  });
+
+  it('adds types that were never ordered at the end', () => {
+    expect(mergeTypeOrder(['PLA Basic'], ['PLA Basic', 'ASA'])).toEqual(['PLA Basic', 'ASA']);
   });
 });

@@ -184,6 +184,9 @@ export const payment = pgTable(
 
 export type Payment = InferSelectModel<typeof payment>;
 
+/** Allows one active material per vendor, type and color. */
+export const ACTIVE_FILAMENT_INDEX = 'print_material_active_filament_idx';
+
 export const printMaterial = pgTable(
   'print_material',
   {
@@ -201,7 +204,7 @@ export const printMaterial = pgTable(
     colorHex: text('color_hex').notNull(),
   },
   (table) => [
-    uniqueIndex('print_material_active_filament_idx')
+    uniqueIndex(ACTIVE_FILAMENT_INDEX)
       .on(table.vendor, table.materialType, table.colorName)
       .where(sql`${table.archived} = false`),
   ],

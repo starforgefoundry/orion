@@ -1,12 +1,28 @@
-import { schema } from '$lib/server/db/schema';
+import { ConflictError } from '$lib/errors';
+import { isUniqueViolation } from '$lib/server/db/errors';
+import { ACTIVE_FILAMENT_INDEX, schema } from '$lib/server/db/schema';
 import { BaseRepository } from '$lib/server/repositories/base.repository';
 import { and, eq, type InferInsertModel } from 'drizzle-orm';
 
 export type NewPrintMaterial = Omit<InferInsertModel<typeof schema.printMaterial>, 'id'>;
 
+/** The service checks first; this catches two staff saving the same filament at once. */
+async function rejectDuplicateFilament<T>(write: PromiseLike<T>) {
+  try {
+    return await write;
+  } catch (error) {
+    if (isUniqueViolation(error, ACTIVE_FILAMENT_INDEX)) {
+      throw new ConflictError('That filament is already a material');
+    }
+    throw error;
+  }
+}
+
 export class PrintMaterialsRepository extends BaseRepository {
   async create(dto: NewPrintMaterial) {
-    const [material] = await this.db.insert(schema.printMaterial).values(dto).returning();
+    const [material] = await rejectDuplicateFilament(
+      this.db.insert(schema.printMaterial).values(dto).returning(),
+    );
     return material;
   }
 
@@ -34,11 +50,13 @@ export class PrintMaterialsRepository extends BaseRepository {
   }
 
   async update(id: string, updates: Partial<typeof schema.printMaterial.$inferInsert>) {
-    const [material] = await this.db
-      .update(schema.printMaterial)
-      .set(updates)
-      .where(eq(schema.printMaterial.id, id))
-      .returning();
+    const [material] = await rejectDuplicateFilament(
+      this.db
+        .update(schema.printMaterial)
+        .set(updates)
+        .where(eq(schema.printMaterial.id, id))
+        .returning(),
+    );
 
     return material;
   }

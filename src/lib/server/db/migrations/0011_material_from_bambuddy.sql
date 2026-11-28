@@ -5,8 +5,12 @@ UPDATE "print_material" SET
 	"vendor" = coalesce("vendor", 'Unknown'),
 	"material_type" = coalesce("material_type", 'Unknown'),
 	"color_hex" = coalesce("color_hex", '#808080'),
-	"filament_id" = ''
-WHERE "filament_id" IS NULL;--> statement-breakpoint
+	"filament_id" = coalesce("filament_id", '')
+WHERE "filament_id" IS NULL
+	OR "vendor" IS NULL
+	OR "material_type" IS NULL
+	OR "color_name" IS NULL
+	OR "color_hex" IS NULL;--> statement-breakpoint
 UPDATE "print_material" SET "archived" = true, "available" = false
 WHERE "id" IN (
 	SELECT "id" FROM (

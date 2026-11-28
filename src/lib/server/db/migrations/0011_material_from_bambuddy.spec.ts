@@ -35,7 +35,8 @@ describeWithDatabase('material from bambuddy migration', () => {
       INSERT INTO print_material (id, name, tag_id, filament_id, vendor, material_type, color_name, color_hex) VALUES
         ('linked', 'PLA Black', 'TAG00001', 'GFA00', 'Bambu Lab', 'PLA Basic', 'Black', '#000000'),
         ('duplicate', 'PLA Black spare', NULL, 'GFA00', 'Bambu Lab', 'PLA Basic', 'Black', '#000000'),
-        ('unlinked', 'Old Silk PLA - Gold', NULL, NULL, NULL, NULL, NULL, NULL)
+        ('unlinked', 'Old Silk PLA - Gold', NULL, NULL, NULL, NULL, NULL, NULL),
+        ('half-linked', 'PETG Mystery', NULL, 'GFG02', 'Bambu Lab', 'PETG HF', NULL, NULL)
     `;
 
     await runMigrationFile(database.sql, '0011_material_from_bambuddy');
@@ -59,6 +60,15 @@ describeWithDatabase('material from bambuddy migration', () => {
       archived: true,
       available: false,
       color_name: 'Old Silk PLA - Gold',
+    });
+  });
+
+  it('archives a linked material missing its color instead of failing the migration', async () => {
+    expect(await material('half-linked')).toEqual({
+      archived: true,
+      available: false,
+      color_name: 'PETG Mystery',
+      filament_id: 'GFG02',
     });
   });
 });

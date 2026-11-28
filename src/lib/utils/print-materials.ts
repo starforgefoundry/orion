@@ -36,3 +36,15 @@ export function byTypeOrder(order: string[]) {
 
   return (a: string, b: string) => rank(a) - rank(b) || a.localeCompare(b);
 }
+
+/**
+ * Applies a reorder of the types in use to the saved order. Types with no material right now keep
+ * their slot, so saving without moving anything changes nothing.
+ */
+export function mergeTypeOrder(saved: string[], reordered: string[]) {
+  const inUse = new Set(reordered);
+  const next = reordered.filter((type) => saved.includes(type)).values();
+  const added = reordered.filter((type) => !saved.includes(type));
+
+  return [...saved.map((type) => (inUse.has(type) ? next.next().value! : type)), ...added];
+}

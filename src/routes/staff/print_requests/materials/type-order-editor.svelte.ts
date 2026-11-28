@@ -2,7 +2,7 @@ import {
   getMaterialTypeOrder,
   setMaterialTypeOrder,
 } from '$lib/remotes/endpoints/print-materials.remote';
-import { byTypeOrder } from '$lib/utils/print-materials';
+import { byTypeOrder, mergeTypeOrder } from '$lib/utils/print-materials';
 import { toast } from 'svelte-sonner';
 
 export const MOVE = { UP: -1, DOWN: 1 } as const;
@@ -58,9 +58,7 @@ export class TypeOrderEditor {
   async save() {
     this.saving = true;
     try {
-      // Types with no material right now keep their place for when one is added back.
-      const unused = this.#savedTypes.filter((type) => !this.types.includes(type));
-      await setMaterialTypeOrder({ types: [...this.types, ...unused] });
+      await setMaterialTypeOrder({ types: mergeTypeOrder(this.#savedTypes, this.types) });
       toast.success('Type order saved');
       return true;
     } catch (error) {
