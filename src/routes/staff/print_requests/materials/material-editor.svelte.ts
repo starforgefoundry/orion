@@ -2,7 +2,6 @@ import { TAG_ID_LENGTH, randomTagId } from '$lib/utils/print-materials';
 import {
   createPrintMaterial,
   getFilamentCatalog,
-  setMaterialSetup,
   updatePrintMaterial,
 } from '$lib/remotes/endpoints/print-materials.remote';
 import type { PrintMaterial } from '$lib/server/db/schema';
@@ -12,7 +11,6 @@ type Color = { name: string; hex: string };
 
 /** Creates or edits a material. Walks the vendor → material → color chain, clearing whatever a change upstream invalidates. */
 export class MaterialEditor {
-  name = $state('');
   available = $state(true);
   tagId = $state('');
   vendor = $state<string | null>(null);
@@ -23,13 +21,11 @@ export class MaterialEditor {
   readonly isNew: boolean;
 
   private catalog = getFilamentCatalog();
-  // Set after the first successful create so a retry after a failed setup step doesn't create a duplicate.
-  private materialId = $state<string>();
+  private original: PrintMaterial | undefined;
 
   constructor(material?: PrintMaterial) {
     this.isNew = !material;
-    this.materialId = material?.id;
-    this.name = material?.name ?? '';
+    this.original = material;
     this.available = material?.available ?? true;
     this.tagId = material ? (material.tagId ?? '') : randomTagId();
     this.vendor = material?.vendor ?? null;
@@ -45,23 +41,12 @@ export class MaterialEditor {
     return this.catalog.error;
   }
 
-  get nameValid() {
-    return this.name.trim().length > 0;
-  }
-
   get tagValid() {
     return this.tagId.trim().length === 0 || this.tagId.trim().length === TAG_ID_LENGTH;
   }
 
-  /** A half-filled filament cannot be saved, but leaving all of it blank is fine. */
-  get filamentValid() {
-    const chosen = [this.vendor, this.materialType, this.colorName].filter(Boolean);
-
-    return chosen.length === 0 || chosen.length === 3;
-  }
-
   get canSave() {
-    return this.nameValid && this.tagValid && this.filamentValid && !this.saving;
+    return this.tagValid && this.filament !== null && !this.saving;
   }
 
   get vendorOptions(): string[] {
@@ -77,10 +62,6 @@ export class MaterialEditor {
       this.currentVendor?.materials.find((entry) => entry.material === this.materialType)?.colors ??
       []
     );
-  }
-
-  get colorHex() {
-    return this.colors.find((color) => color.name === this.colorName)?.hex ?? null;
   }
 
   randomizeTag() {
@@ -102,30 +83,24 @@ export class MaterialEditor {
     this.colorName = colorName;
   }
 
-  clearFilament() {
-    this.vendor = null;
-    this.materialType = null;
-    this.colorName = null;
-  }
-
   async save() {
-    if (!this.canSave) return false;
+    const filament = this.filament;
+    if (!this.canSave || !filament) return false;
 
     this.saving = true;
     try {
-      const details = { name: this.name.trim(), available: this.available };
+      const details = { available: this.available, tagId: this.tagId.trim() || null };
 
-      if (this.materialId) {
-        await updatePrintMaterial({ id: this.materialId, ...details });
+      if (this.original) {
+        // Unchanged filaments aren't resent, so tags and availability can still be edited while Bambuddy is down.
+        await updatePrintMaterial({
+          id: this.original.id,
+          ...details,
+          ...(this.filamentChanged && { filament }),
+        });
       } else {
-        this.materialId = (await createPrintMaterial(details)).id;
+        await createPrintMaterial({ ...details, filament });
       }
-
-      await setMaterialSetup({
-        id: this.materialId,
-        tagId: this.tagId.trim() || null,
-        filament: this.filament,
-      });
 
       toast.success(this.isNew ? 'Material created' : 'Material saved');
       return true;
@@ -138,15 +113,17 @@ export class MaterialEditor {
   }
 
   private get filament() {
-    const colorHex = this.colorHex;
-    if (!this.vendor || !this.materialType || !this.colorName || !colorHex) return null;
+    if (!this.vendor || !this.materialType || !this.colorName) return null;
 
-    return {
-      vendor: this.vendor,
-      materialType: this.materialType,
-      colorName: this.colorName,
-      colorHex,
-    };
+    return { vendor: this.vendor, materialType: this.materialType, colorName: this.colorName };
+  }
+
+  private get filamentChanged() {
+    return (
+      this.vendor !== this.original?.vendor ||
+      this.materialType !== this.original?.materialType ||
+      this.colorName !== this.original?.colorName
+    );
   }
 
   private get currentVendor() {

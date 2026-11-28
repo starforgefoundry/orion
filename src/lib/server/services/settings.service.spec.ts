@@ -97,16 +97,20 @@ describe(SettingsService.name, () => {
 
   describe('getPublicPrintRequestForm', () => {
     beforeEach(() => {
-      stubSetting(
-        printRequestSettings({
+      const settings: Partial<SettingsMap> = {
+        printRequest: printRequestSettings({
           announcement: 'Delays this week',
           announcementUntil: '2026-09-24T17:00:00.000Z',
           allowedFileTypes: '.stl',
           discordWebhookUrl: 'https://discord.com/api/webhooks/secret',
         }),
+        printMaterialTypeOrder: { types: ['PLA Basic', 'PETG HF'] },
+      };
+      mocks.settingsRepository.getSetting.mockImplementation(
+        async (key) => settings[key] as StoredSetting,
       );
       mocks.printMaterialsRepository.getAvailable.mockResolvedValue([
-        factory.printMaterial({ id: 'material-1', name: 'PLA', tagId: 'A1B2C3D4' }),
+        factory.printMaterial({ id: 'material-1', tagId: 'A1B2C3D4' }),
       ]);
     });
 
@@ -122,12 +126,12 @@ describe(SettingsService.name, () => {
         materials: [
           {
             id: 'material-1',
-            name: 'PLA',
-            materialType: 'PLA',
+            materialType: 'PLA Basic',
             colorName: 'Black',
-            colorHex: '000000',
+            colorHex: '#000000',
           },
         ],
+        materialTypeOrder: ['PLA Basic', 'PETG HF'],
       });
     });
 

@@ -6,7 +6,9 @@ import {
   updatePrintMaterial,
 } from '$lib/remotes/endpoints/print-materials.remote';
 import type { PrintMaterial } from '$lib/server/db/schema';
+import { filamentLabel } from '$lib/utils/print-materials';
 import MaterialModal from './MaterialModal.svelte';
+import TypeOrderModal from './TypeOrderModal.svelte';
 
 export class MaterialCatalog {
   searchTerm = $state('');
@@ -24,18 +26,11 @@ export class MaterialCatalog {
 
   get results(): PrintMaterial[] {
     return filterBySearch(this.materials.current ?? [], this.searchTerm.trim(), [
-      'name',
       'vendor',
       'materialType',
       'colorName',
       'tagId',
     ]);
-  }
-
-  filamentLabel(material: PrintMaterial) {
-    if (!material.filamentId) return null;
-
-    return `${material.vendor} ${material.materialType} · ${material.colorName}`;
   }
 
   create() {
@@ -46,6 +41,12 @@ export class MaterialCatalog {
     modalManager.show(MaterialModal, { material });
   }
 
+  editTypeOrder() {
+    modalManager.show(TypeOrderModal, {
+      types: [...new Set((this.materials.current ?? []).map((material) => material.materialType))],
+    });
+  }
+
   async setAvailability(id: string, available: boolean) {
     await updatePrintMaterial({ id, available });
   }
@@ -53,11 +54,12 @@ export class MaterialCatalog {
   async downloadCard(material: PrintMaterial) {
     if (!material.tagId) return;
 
+    const label = `${material.materialType} ${material.colorName}`;
     this.downloadingCardId = material.id;
     try {
       await downloadFilamentCard(
-        { qrData: material.tagId, label: material.name },
-        `card_${material.name.replaceAll(' ', '-')}.3mf`,
+        { qrData: material.tagId, label },
+        `card_${label.replaceAll(' ', '-')}.3mf`,
       );
     } finally {
       this.downloadingCardId = null;
@@ -67,7 +69,7 @@ export class MaterialCatalog {
   async archive(material: PrintMaterial) {
     const confirmed = await modalManager.confirm({
       title: 'Delete Print Material',
-      prompt: `Delete "${material.name}"? It will no longer be offered to customers. Existing requests keep their material.`,
+      prompt: `Delete "${filamentLabel(material)}"? It will no longer be offered to customers. Existing requests keep their material.`,
       confirmText: 'Delete',
       variant: 'destructive',
     });

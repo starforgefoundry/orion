@@ -30,12 +30,12 @@ export const publicPrintRequestFormDto = v.object({
   materials: v.array(
     v.object({
       id: v.string(),
-      name: v.string(),
-      materialType: v.nullable(v.string()),
-      colorName: v.nullable(v.string()),
-      colorHex: v.nullable(v.string()),
+      materialType: v.string(),
+      colorName: v.string(),
+      colorHex: v.string(),
     }),
   ),
+  materialTypeOrder: v.array(v.string()),
 });
 
 export type PublicPrintRequestFormDto = v.InferInput<typeof publicPrintRequestFormDto>;

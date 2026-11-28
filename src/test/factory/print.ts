@@ -67,15 +67,14 @@ export function printRequestCommentFile(
 export function printMaterial(overrides: Partial<PrintMaterial> = {}): PrintMaterial {
   return {
     id: newId(),
-    name: 'PLA Black',
     available: true,
     archived: false,
     tagId: null,
-    filamentId: null,
-    vendor: null,
-    materialType: 'PLA',
+    filamentId: 'GFA00',
+    vendor: 'Bambu Lab',
+    materialType: 'PLA Basic',
     colorName: 'Black',
-    colorHex: '000000',
+    colorHex: '#000000',
     ...overrides,
   };
 }

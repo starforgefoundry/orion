@@ -1,10 +1,11 @@
 import type {
   CreatePrintMaterialDto,
   FilamentVendorDto,
-  SetMaterialSetupDto,
+  MaterialFilamentDto,
+  MaterialTypeOrderDto,
   UpdatePrintMaterialDto,
 } from '$lib/remotes/dtos/print-materials.dto';
-import { EMPTY_SLOT_TAG_ID } from '$lib/utils/print-materials';
+import { EMPTY_SLOT_TAG_ID, filamentLabel } from '$lib/utils/print-materials';
 import { ConflictError, NotFoundError, UserError } from '$lib/errors';
 import type { PrintMaterial } from '$lib/server/db/schema';
 import type {
@@ -41,58 +42,76 @@ export class PrintMaterialsService extends BaseService {
     return await this.printMaterialsRepository.getActive();
   }
 
-  async createMaterial(data: CreatePrintMaterialDto) {
-    return await this.printMaterialsRepository.create(data);
+  async createMaterial({ available, tagId, filament }: CreatePrintMaterialDto) {
+    await this.assertTagFree(tagId);
+    const resolved = await this.resolveFilament(filament);
+    await this.assertFilamentFree(resolved);
+
+    return await this.printMaterialsRepository.create({ available, tagId, ...resolved });
   }
 
-  async updateMaterial(id: string, updates: Omit<UpdatePrintMaterialDto, 'id'>) {
-    const material = await this.printMaterialsRepository.update(id, updates);
-    return material;
+  async updateMaterial({ id, tagId, filament, ...flags }: UpdatePrintMaterialDto) {
+    if (tagId !== undefined) await this.assertTagFree(tagId, id);
+
+    const resolved = filament && (await this.resolveFilament(filament));
+    if (resolved) await this.assertFilamentFree(resolved, id);
+
+    return await this.printMaterialsRepository.update(id, {
+      ...flags,
+      ...(tagId !== undefined && { tagId }),
+      ...resolved,
+    });
   }
 
-  /**
-   * Saves the label ID and the linked filament together, because the material edit screen presents
-   * them as one form. Either half may be left empty while staff are still setting a spool up.
-   */
-  async setSetup({ id, tagId, filament }: SetMaterialSetupDto) {
+  async getMaterialTypeOrder() {
+    return await this.settingsRepository.getSetting('printMaterialTypeOrder');
+  }
+
+  async setMaterialTypeOrder(order: MaterialTypeOrderDto) {
+    return await this.settingsRepository.setSetting('printMaterialTypeOrder', order);
+  }
+
+  private async assertTagFree(tagId: string | null, materialId?: string) {
+    if (!tagId) return;
+
     if (tagId === EMPTY_SLOT_TAG_ID) {
       throw new UserError(`${EMPTY_SLOT_TAG_ID} is reserved for the empty slot card`);
     }
 
-    if (tagId) {
-      const clash = (await this.printMaterialsRepository.getAll()).find(
-        (material) => material.tagId === tagId && material.id !== id,
-      );
-
-      if (clash) throw new ConflictError(`${clash.name} already uses tag ID ${tagId}`);
-    }
-
-    return await this.printMaterialsRepository.update(id, {
-      tagId,
-      ...(await this.resolveFilament(filament)),
-    });
+    const clash = (await this.printMaterialsRepository.getAll()).find(
+      (material) => material.tagId === tagId && material.id !== materialId,
+    );
+    if (clash) throw new ConflictError(`${filamentLabel(clash)} already uses tag ID ${tagId}`);
   }
 
-  private async resolveFilament(filament: SetMaterialSetupDto['filament']) {
-    if (!filament) {
-      return {
-        filamentId: null,
-        vendor: null,
-        materialType: null,
-        colorName: null,
-        colorHex: null,
-      };
+  private async assertFilamentFree(filament: MaterialFilamentDto, materialId?: string) {
+    const clash = (await this.printMaterialsRepository.getActive()).find(
+      (material) =>
+        material.id !== materialId &&
+        material.vendor === filament.vendor &&
+        material.materialType === filament.materialType &&
+        material.colorName === filament.colorName,
+    );
+    if (clash) throw new ConflictError(`${filamentLabel(clash)} is already a material`);
+  }
+
+  private async resolveFilament({ vendor, materialType, colorName }: MaterialFilamentDto) {
+    const material = (await this.getFilamentCatalog())
+      .find((entry) => entry.vendor === vendor)
+      ?.materials.find((entry) => entry.material === materialType);
+    const color = material?.colors.find((entry) => entry.name === colorName);
+
+    if (!material || !color) {
+      throw new UserError(`Bambuddy has no ${filamentLabel({ vendor, materialType, colorName })}`);
     }
 
-    const { vendor, materialType, colorName, colorHex } = filament;
-    const catalog = await this.getFilamentCatalog();
-    const filamentId = catalog
-      .find((entry) => entry.vendor === vendor)
-      ?.materials.find((entry) => entry.material === materialType)?.filamentId;
-
-    if (!filamentId) throw new UserError(`Bambuddy has no ${vendor} ${materialType}`);
-
-    return { filamentId, vendor, materialType, colorName, colorHex };
+    return {
+      filamentId: material.filamentId,
+      vendor,
+      materialType,
+      colorName,
+      colorHex: color.hex,
+    };
   }
 
   /**
@@ -160,13 +179,6 @@ export class PrintMaterialsService extends BaseService {
       throw new UserError('One or more scanned tags do not match a print material');
     }
 
-    const unlinked = scanned.filter(
-      (slot): slot is PrintMaterial => slot !== EMPTY_SLOT && !slot.filamentId,
-    );
-    if (unlinked.length > 0) {
-      throw new UserError(`No filament is linked to ${unlinked.map((m) => m.name).join(', ')}`);
-    }
-
     const slots = await this.bambuddyRepository.listAmsSlots(config, printer.id);
 
     if (slots.length < scanned.length) {
@@ -202,13 +214,13 @@ export class PrintMaterialsService extends BaseService {
 }
 
 function toSlotFilament(material: PrintMaterial): BambuddySlotFilament {
-  const type = baseMaterial(material.materialType ?? '') ?? 'PLA';
+  const type = baseMaterial(material.materialType) ?? 'PLA';
   const temps = nozzleTemps(type);
 
   return {
-    tray_info_idx: material.filamentId!,
+    tray_info_idx: material.filamentId,
     tray_type: type,
-    tray_sub_brands: filamentName(material.vendor ?? '', material.materialType ?? ''),
+    tray_sub_brands: filamentName(material.vendor, material.materialType),
     tray_color: toTrayColor(material.colorHex),
     nozzle_temp_min: temps.min,
     nozzle_temp_max: temps.max,

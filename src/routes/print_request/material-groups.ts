@@ -1,32 +1,21 @@
 import type { PublicPrintMaterialDto } from '$lib/remotes/dtos/settings.dto';
 import { byChromaticOrder } from '$lib/utils/color-order';
-
-/** Heading for materials staff haven't linked to a filament yet. */
-export const UNLINKED_GROUP_LABEL = 'Other';
+import { byTypeOrder } from '$lib/utils/print-materials';
 
 export type MaterialGroup = { label: string; materials: PublicPrintMaterialDto[] };
 
 function byColor(a: PublicPrintMaterialDto, b: PublicPrintMaterialDto) {
-  if (a.colorHex && b.colorHex) return byChromaticOrder({ hex: a.colorHex }, { hex: b.colorHex });
-  if (a.colorHex) return -1;
-  if (b.colorHex) return 1;
-  return a.name.localeCompare(b.name);
+  return byChromaticOrder({ hex: a.colorHex }, { hex: b.colorHex });
 }
 
-function byLabel(a: MaterialGroup, b: MaterialGroup) {
-  if (a.label === UNLINKED_GROUP_LABEL) return 1;
-  if (b.label === UNLINKED_GROUP_LABEL) return -1;
-  return a.label.localeCompare(b.label);
-}
-
-export function groupLabel(material: PublicPrintMaterialDto) {
-  return material.materialType ?? UNLINKED_GROUP_LABEL;
-}
-
-export function groupMaterials(materials: PublicPrintMaterialDto[]): MaterialGroup[] {
-  const groups = Map.groupBy(materials, groupLabel);
+export function groupMaterials(
+  materials: PublicPrintMaterialDto[],
+  typeOrder: string[],
+): MaterialGroup[] {
+  const groups = Map.groupBy(materials, (material) => material.materialType);
+  const byLabel = byTypeOrder(typeOrder);
 
   return [...groups]
     .map(([label, members]) => ({ label, materials: members.toSorted(byColor) }))
-    .toSorted(byLabel);
+    .toSorted((a, b) => byLabel(a.label, b.label));
 }

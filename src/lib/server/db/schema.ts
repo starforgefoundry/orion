@@ -1,6 +1,15 @@
 import { enumValues } from '../../utils/enum';
 import { sql, type InferSelectModel } from 'drizzle-orm';
-import { boolean, foreignKey, index, integer, jsonb, pgTable, text } from 'drizzle-orm/pg-core';
+import {
+  boolean,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  uniqueIndex,
+} from 'drizzle-orm/pg-core';
 import {
   MEMBER_EMAIL_TRIGGER,
   MEMBER_EMAIL_TYPE,
@@ -175,21 +184,31 @@ export const payment = pgTable(
 
 export type Payment = InferSelectModel<typeof payment>;
 
-export const printMaterial = pgTable('print_material', {
-  id: text('id')
-    .notNull()
-    .primaryKey()
-    .$defaultFn(() => crypto.randomUUID()),
-  name: text('name').notNull(),
-  available: boolean('available').notNull().default(true),
-  archived: boolean('archived').notNull().default(false),
-  tagId: text('tag_id').unique(),
-  filamentId: text('filament_id'),
-  vendor: text('vendor'),
-  materialType: text('material_type'),
-  colorName: text('color_name'),
-  colorHex: text('color_hex'),
-});
+/** Allows one active material per vendor, type and color. */
+export const ACTIVE_FILAMENT_INDEX = 'print_material_active_filament_idx';
+
+export const printMaterial = pgTable(
+  'print_material',
+  {
+    id: text('id')
+      .notNull()
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    available: boolean('available').notNull().default(true),
+    archived: boolean('archived').notNull().default(false),
+    tagId: text('tag_id').unique(),
+    filamentId: text('filament_id').notNull(),
+    vendor: text('vendor').notNull(),
+    materialType: text('material_type').notNull(),
+    colorName: text('color_name').notNull(),
+    colorHex: text('color_hex').notNull(),
+  },
+  (table) => [
+    uniqueIndex(ACTIVE_FILAMENT_INDEX)
+      .on(table.vendor, table.materialType, table.colorName)
+      .where(sql`${table.archived} = false`),
+  ],
+);
 
 export type PrintMaterial = InferSelectModel<typeof printMaterial>;
 

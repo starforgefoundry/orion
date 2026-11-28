@@ -8,8 +8,10 @@
   import IconButton from '$lib/frontend/components/IconButton.svelte';
   import PageHeader from '$lib/frontend/components/PageHeader.svelte';
   import type { PrintMaterial } from '$lib/server/db/schema';
+  import { materialLabel } from '$lib/utils/print-materials';
   import BoxIcon from '@lucide/svelte/icons/box';
   import EllipsisVerticalIcon from '@lucide/svelte/icons/ellipsis-vertical';
+  import ListOrderedIcon from '@lucide/svelte/icons/list-ordered';
   import PencilIcon from '@lucide/svelte/icons/pencil';
   import PlusIcon from '@lucide/svelte/icons/plus';
   import SearchIcon from '@lucide/svelte/icons/search';
@@ -25,16 +27,12 @@
   }
 </script>
 
-{#snippet swatch(hex: string | null)}
-  {#if hex}
-    <span class="size-4 shrink-0 rounded-full border" style={`background-color: ${hex}`}></span>
-  {:else}
-    <span class="size-4 shrink-0 rounded-full border border-dashed"></span>
-  {/if}
-{/snippet}
-
 <PageHeader title="Print Materials">
   {#snippet actions()}
+    <Button size="sm" variant="outline" onclick={() => manager.editTypeOrder()}>
+      <ListOrderedIcon />
+      Type Order
+    </Button>
     <Button size="sm" onclick={() => manager.create()}>
       <PlusIcon />
       Add Material
@@ -44,7 +42,7 @@
 
 <TextInput
   icon={SearchIcon}
-  placeholder="Search name, filament or tag"
+  placeholder="Search filament or tag"
   class="mb-3 sm:max-w-xs"
   bind:value={manager.searchTerm}
 />
@@ -61,7 +59,7 @@
       <Table.Header class="bg-muted/50">
         <Table.Row>
           <Table.Head>Material</Table.Head>
-          <Table.Head class="hidden md:table-cell">Filament</Table.Head>
+          <Table.Head class="hidden md:table-cell">Vendor</Table.Head>
           <Table.Head class="hidden sm:table-cell">Tag ID</Table.Head>
           <Table.Head class="w-24">Available</Table.Head>
           <Table.Head class="w-0"><span class="sr-only">Actions</span></Table.Head>
@@ -69,7 +67,7 @@
       </Table.Header>
       <Table.Body>
         {#each manager.results as material (material.id)}
-          {@const filament = manager.filamentLabel(material)}
+          {@const label = materialLabel(material)}
           <Table.Row
             class="cursor-pointer"
             tabindex={0}
@@ -78,21 +76,20 @@
           >
             <Table.Cell class="max-w-56">
               <div class="flex items-center gap-3">
-                {@render swatch(material.colorHex)}
+                <span
+                  class="size-4 shrink-0 rounded-full border"
+                  style={`background-color: ${material.colorHex}`}
+                ></span>
                 <div class="min-w-0">
-                  <div class="truncate font-medium">{material.name}</div>
+                  <div class="truncate font-medium">{label}</div>
                   <div class="truncate text-xs text-muted-foreground md:hidden">
-                    {filament ?? 'No filament linked'}
+                    {material.vendor}
                   </div>
                 </div>
               </div>
             </Table.Cell>
 
-            <Table.Cell class="hidden md:table-cell">
-              <span class={filament ? '' : 'text-muted-foreground'}>
-                {filament ?? 'Not linked'}
-              </span>
-            </Table.Cell>
+            <Table.Cell class="hidden md:table-cell">{material.vendor}</Table.Cell>
 
             <Table.Cell class="hidden font-mono text-xs sm:table-cell">
               {#if material.tagId}
@@ -106,7 +103,7 @@
               <Switch
                 checked={material.available}
                 onCheckedChange={(value) => manager.setAvailability(material.id, value)}
-                aria-label={`${material.name} available`}
+                aria-label={`${label} available`}
               />
             </Table.Cell>
 

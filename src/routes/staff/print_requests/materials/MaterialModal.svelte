@@ -1,8 +1,5 @@
 <script lang="ts">
-  import { Button } from '$lib/components/ui/button';
-  import { Input } from '$lib/components/ui/input';
   import * as InputGroup from '$lib/components/ui/input-group';
-  import { Separator } from '$lib/components/ui/separator';
   import { Spinner } from '$lib/components/ui/spinner';
   import { Switch } from '$lib/components/ui/switch';
   import FormField from '$lib/frontend/components/form/FormField.svelte';
@@ -11,7 +8,7 @@
   } from '$lib/frontend/components/form/OptionSelect.svelte';
   import ModalForm from '$lib/frontend/components/ModalForm.svelte';
   import type { ModalProps } from '$lib/frontend/components/utils';
-  import { TAG_ID_LENGTH } from '$lib/utils/print-materials';
+  import { filamentLabel, TAG_ID_LENGTH } from '$lib/utils/print-materials';
   import type { PrintMaterial } from '$lib/server/db/schema';
   import DicesIcon from '@lucide/svelte/icons/dices';
   import SpoolIcon from '@lucide/svelte/icons/spool';
@@ -45,7 +42,7 @@
 {/snippet}
 
 <ModalForm
-  title={editor.isNew ? 'New Print Material' : (material?.name ?? 'Print Material')}
+  title={material ? filamentLabel(material) : 'New Print Material'}
   icon={SpoolIcon}
   {onClose}
   submitLabel={editor.isNew ? 'Create Material' : 'Save Changes'}
@@ -53,24 +50,51 @@
   submitting={editor.saving}
   onSubmit={save}
 >
-  <FormField label="Name" for="material-name" required>
-    <Input
-      id="material-name"
-      bind:value={editor.name}
-      placeholder="e.g. PLA Basic - Black"
-      autocomplete="off"
-    />
-  </FormField>
+  {#if editor.loading}
+    <div class="flex justify-center py-4"><Spinner class="size-6" /></div>
+  {:else if editor.error}
+    <p class="text-sm text-destructive">
+      Could not load filaments from Bambuddy: {editor.error.message}
+    </p>
+  {:else}
+    <div class="grid gap-4 sm:grid-cols-3">
+      <FormField label="Vendor" required>
+        <OptionSelect
+          options={toOptions(editor.vendorOptions)}
+          value={editor.vendor ?? ''}
+          onValueChange={(value) => editor.selectVendor(value)}
+          placeholder={PLACEHOLDER}
+        />
+      </FormField>
 
-  <label class="flex items-center justify-between gap-4 rounded-lg border p-3">
-    <span>
-      <span class="block text-sm font-medium">Available</span>
-      <span class="block text-sm text-muted-foreground">
-        Customers can pick this material on the print request form.
-      </span>
-    </span>
-    <Switch bind:checked={editor.available} />
-  </label>
+      <FormField label="Type" required>
+        <OptionSelect
+          options={toOptions(editor.materialOptions)}
+          value={editor.materialType ?? ''}
+          onValueChange={(value) => editor.selectMaterial(value)}
+          disabled={!editor.vendor}
+          placeholder={PLACEHOLDER}
+        />
+      </FormField>
+
+      <FormField label="Color" required>
+        <OptionSelect
+          options={toOptions(editor.colors.map((color) => color.name))}
+          value={editor.colorName ?? ''}
+          onValueChange={(value) => editor.selectColor(value)}
+          placeholder={PLACEHOLDER}
+          disabled={!editor.materialType}
+        >
+          {#snippet item(option)}
+            {@render swatch(
+              editor.colors.find((color) => color.name === option.value)?.hex ?? null,
+            )}
+            <span class="truncate">{option.label}</span>
+          {/snippet}
+        </OptionSelect>
+      </FormField>
+    </div>
+  {/if}
 
   <FormField
     label="Tag ID"
@@ -101,64 +125,13 @@
     </InputGroup.Root>
   </FormField>
 
-  <Separator />
-
-  <div class="flex items-center justify-between gap-2">
-    <div>
-      <h3 class="text-sm font-medium">Filament</h3>
-      <p class="text-sm text-muted-foreground">Links this material to a Bambuddy filament.</p>
-    </div>
-    {#if editor.vendor}
-      <Button variant="ghost" size="sm" onclick={() => editor.clearFilament()}>Clear</Button>
-    {/if}
-  </div>
-
-  {#if editor.loading}
-    <div class="flex justify-center py-4"><Spinner class="size-6" /></div>
-  {:else if editor.error}
-    <p class="text-sm text-destructive">
-      Could not load filaments from Bambuddy: {editor.error.message}
-    </p>
-  {:else}
-    <div class="grid gap-4 sm:grid-cols-3">
-      <FormField label="Vendor">
-        <OptionSelect
-          options={toOptions(editor.vendorOptions)}
-          value={editor.vendor ?? ''}
-          onValueChange={(value) => editor.selectVendor(value)}
-          placeholder={PLACEHOLDER}
-        />
-      </FormField>
-
-      <FormField label="Type">
-        <OptionSelect
-          options={toOptions(editor.materialOptions)}
-          value={editor.materialType ?? ''}
-          onValueChange={(value) => editor.selectMaterial(value)}
-          disabled={!editor.vendor}
-          placeholder={PLACEHOLDER}
-        />
-      </FormField>
-
-      <FormField label="Color">
-        <OptionSelect
-          options={toOptions(editor.colors.map((color) => color.name))}
-          value={editor.colorName ?? ''}
-          onValueChange={(value) => editor.selectColor(value)}
-          placeholder={PLACEHOLDER}
-          disabled={!editor.materialType}
-        >
-          {#snippet item(option)}
-            {@render swatch(
-              editor.colors.find((color) => color.name === option.value)?.hex ?? null,
-            )}
-            <span class="truncate">{option.label}</span>
-          {/snippet}
-        </OptionSelect>
-      </FormField>
-    </div>
-    {#if !editor.filamentValid}
-      <p class="text-sm text-destructive">Pick a vendor, type and color, or clear the filament.</p>
-    {/if}
-  {/if}
+  <label class="flex items-center justify-between gap-4 rounded-lg border p-3">
+    <span>
+      <span class="block text-sm font-medium">Available</span>
+      <span class="block text-sm text-muted-foreground">
+        Customers can pick this material on the print request form.
+      </span>
+    </span>
+    <Switch bind:checked={editor.available} />
+  </label>
 </ModalForm>

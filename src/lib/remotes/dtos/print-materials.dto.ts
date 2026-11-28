@@ -1,43 +1,43 @@
 import * as v from 'valibot';
 import { TAG_ID_LENGTH } from '$lib/utils/print-materials';
 
-const colorHex = v.pipe(v.string(), v.regex(/^#[0-9A-Fa-f]{6}$/, 'Enter a color like #RRGGBB'));
+const tagIdDto = v.nullable(
+  v.pipe(
+    v.string(),
+    v.trim(),
+    v.toUpperCase(),
+    v.length(TAG_ID_LENGTH, `Tag IDs are exactly ${TAG_ID_LENGTH} characters`),
+  ),
+);
+
+/** A filament picked from the Bambuddy catalog. The server looks up its color and filament id. */
+export const materialFilamentDto = v.object({
+  vendor: v.string(),
+  materialType: v.string(),
+  colorName: v.string(),
+});
+export type MaterialFilamentDto = v.InferOutput<typeof materialFilamentDto>;
 
 export const createPrintMaterialDto = v.object({
-  name: v.string(),
   available: v.optional(v.boolean(), true),
-  archived: v.optional(v.boolean(), false),
+  tagId: tagIdDto,
+  filament: materialFilamentDto,
 });
-export type CreatePrintMaterialDto = v.InferInput<typeof createPrintMaterialDto>;
+export type CreatePrintMaterialDto = v.InferOutput<typeof createPrintMaterialDto>;
 
 export const updatePrintMaterialDto = v.object({
   id: v.string(),
-  name: v.optional(v.string()),
   available: v.optional(v.boolean()),
   archived: v.optional(v.boolean()),
+  tagId: v.optional(tagIdDto),
+  filament: v.optional(materialFilamentDto),
 });
-export type UpdatePrintMaterialDto = v.InferInput<typeof updatePrintMaterialDto>;
+export type UpdatePrintMaterialDto = v.InferOutput<typeof updatePrintMaterialDto>;
 
-export const setMaterialSetupDto = v.object({
-  id: v.string(),
-  tagId: v.nullable(
-    v.pipe(
-      v.string(),
-      v.trim(),
-      v.toUpperCase(),
-      v.length(TAG_ID_LENGTH, `Tag IDs are exactly ${TAG_ID_LENGTH} characters`),
-    ),
-  ),
-  filament: v.nullable(
-    v.object({
-      vendor: v.string(),
-      materialType: v.string(),
-      colorName: v.string(),
-      colorHex,
-    }),
-  ),
+export const materialTypeOrderDto = v.object({
+  types: v.array(v.string()),
 });
-export type SetMaterialSetupDto = v.InferOutput<typeof setMaterialSetupDto>;
+export type MaterialTypeOrderDto = v.InferOutput<typeof materialTypeOrderDto>;
 
 export const filamentColorDto = v.object({
   name: v.string(),

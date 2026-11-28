@@ -3,31 +3,30 @@
   import * as Tabs from '$lib/components/ui/tabs';
   import { cn } from '$lib/frontend/cn';
   import type { PublicPrintMaterialDto } from '$lib/remotes/dtos/settings.dto';
+  import { materialLabel } from '$lib/utils/print-materials';
   import ChevronDownIcon from '@lucide/svelte/icons/chevron-down';
   import { MaterialPickerState } from './material-picker.svelte';
 
   type Props = {
     materials: PublicPrintMaterialDto[];
+    typeOrder: string[];
     value: string;
     placeholder?: string;
   };
 
-  let { materials, value = $bindable(), placeholder = 'Select…' }: Props = $props();
+  let { materials, typeOrder, value = $bindable(), placeholder = 'Select…' }: Props = $props();
 
   const picker = new MaterialPickerState({
     materials: () => materials,
+    typeOrder: () => typeOrder,
     value: () => value,
     onChange: (id) => (value = id),
   });
 </script>
 
-{#snippet swatch(hex: string | null, className: string)}
+{#snippet swatch(hex: string, className: string)}
   <span
-    class={cn(
-      'shrink-0 rounded-full border border-foreground/15',
-      !hex && 'border-dashed border-muted-foreground/50 bg-muted',
-      className,
-    )}
+    class={cn('shrink-0 rounded-full border border-foreground/15', className)}
     style:background-color={hex}
   ></span>
 {/snippet}
@@ -39,7 +38,7 @@
     {#if picker.selected}
       <span class="flex min-w-0 items-center gap-2">
         {@render swatch(picker.selected.colorHex, 'size-4')}
-        <span class="truncate">{picker.selected.name}</span>
+        <span class="truncate">{materialLabel(picker.selected)}</span>
       </span>
     {:else}
       <span class="truncate text-muted-foreground">{placeholder}</span>
@@ -85,8 +84,8 @@
                 {@const isSelected = picker.isSelected(material)}
                 <button
                   type="button"
-                  title={material.name}
-                  aria-label={material.name}
+                  title={materialLabel(material)}
+                  aria-label={materialLabel(material)}
                   aria-pressed={isSelected}
                   class={cn(
                     'flex cursor-pointer flex-col items-center gap-1 rounded-md px-1 py-1.5 transition-colors outline-none hover:bg-accent focus-visible:ring-3 focus-visible:ring-ring/50',
@@ -102,7 +101,7 @@
                     ),
                   )}
                   <span class="line-clamp-2 text-center text-xs leading-tight">
-                    {material.colorName ?? material.name}
+                    {material.colorName}
                   </span>
                 </button>
               {/each}

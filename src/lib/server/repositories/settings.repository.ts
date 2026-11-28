@@ -15,6 +15,7 @@ import type {
   printRequestSettings,
   printRequestSquareSettings,
 } from '$lib/remotes/dtos/settings.dto';
+import type { MaterialTypeOrderDto } from '$lib/remotes/dtos/print-materials.dto';
 import { eq } from 'drizzle-orm';
 import type * as v from 'valibot';
 
@@ -29,6 +30,7 @@ export type SettingsMap = {
   carBayAvailability: v.InferOutput<typeof carBayAvailabilityDto>;
   memberSquare: v.InferOutput<typeof memberSquareSettingsDto>;
   kiosk: { deviceToken: string };
+  printMaterialTypeOrder: MaterialTypeOrderDto;
 };
 
 const defaults: SettingsMap = {
@@ -61,6 +63,9 @@ const defaults: SettingsMap = {
   },
   kiosk: {
     deviceToken: '',
+  },
+  printMaterialTypeOrder: {
+    types: [],
   },
 };
 

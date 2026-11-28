@@ -139,6 +139,7 @@
               >
                 <MaterialPicker
                   materials={printRequestSettings.materials}
+                  typeOrder={printRequestSettings.materialTypeOrder}
                   bind:value={manager.material}
                   placeholder="Select material"
                 />
