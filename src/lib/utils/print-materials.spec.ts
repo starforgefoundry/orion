@@ -4,7 +4,6 @@ import {
   TAG_ID_ALPHABET,
   TAG_ID_LENGTH,
   byTypeOrder,
-  filamentLabel,
   materialLabel,
   mergeTypeOrder,
   materialTypesUsed,
@@ -39,12 +38,6 @@ const BLACK_PLA = { vendor: 'Bambu Lab', materialType: 'PLA Basic', colorName: '
 describe(materialLabel.name, () => {
   it('names the type and color', () => {
     expect(materialLabel(BLACK_PLA)).toBe('PLA Basic · Black');
-  });
-});
-
-describe(filamentLabel.name, () => {
-  it('leads with the vendor', () => {
-    expect(filamentLabel(BLACK_PLA)).toBe('Bambu Lab PLA Basic · Black');
   });
 });
 

@@ -6,7 +6,7 @@ import {
   updatePrintMaterial,
 } from '$lib/remotes/endpoints/print-materials.remote';
 import type { PrintMaterial } from '$lib/server/db/schema';
-import { filamentLabel } from '$lib/utils/print-materials';
+import { materialLabel } from '$lib/utils/print-materials';
 import MaterialModal from './MaterialModal.svelte';
 import TypeOrderModal from './TypeOrderModal.svelte';
 
@@ -69,7 +69,7 @@ export class MaterialCatalog {
   async archive(material: PrintMaterial) {
     const confirmed = await modalManager.confirm({
       title: 'Delete Print Material',
-      prompt: `Delete "${filamentLabel(material)}"? It will no longer be offered to customers. Existing requests keep their material.`,
+      prompt: `Delete "${materialLabel(material)}"? It will no longer be offered to customers. Existing requests keep their material.`,
       confirmText: 'Delete',
       variant: 'destructive',
     });

@@ -4,7 +4,7 @@
   import { cn } from '$lib/frontend/cn';
   import IconButton from '$lib/frontend/components/IconButton.svelte';
   import Section from '$lib/frontend/components/Section.svelte';
-  import { filamentLabel } from '$lib/utils/print-materials';
+  import { materialLabel } from '$lib/utils/print-materials';
   import CheckIcon from '@lucide/svelte/icons/check';
   import DownloadIcon from '@lucide/svelte/icons/download';
   import FileBoxIcon from '@lucide/svelte/icons/file-box';
@@ -67,7 +67,7 @@
                 class="size-2.5 shrink-0 rounded-full border"
                 style={`background-color: ${file.material.colorHex}`}
               ></span>
-              <span class="truncate">{filamentLabel(file.material)}</span>
+              <span class="truncate">{materialLabel(file.material)}</span>
             </p>
           {/if}
         </div>

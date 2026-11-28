@@ -5,7 +5,7 @@ import type {
   MaterialTypeOrderDto,
   UpdatePrintMaterialDto,
 } from '$lib/remotes/dtos/print-materials.dto';
-import { EMPTY_SLOT_TAG_ID, filamentLabel } from '$lib/utils/print-materials';
+import { EMPTY_SLOT_TAG_ID, materialLabel } from '$lib/utils/print-materials';
 import { ConflictError, NotFoundError, UserError } from '$lib/errors';
 import type { PrintMaterial } from '$lib/server/db/schema';
 import type {
@@ -81,7 +81,7 @@ export class PrintMaterialsService extends BaseService {
     const clash = (await this.printMaterialsRepository.getAll()).find(
       (material) => material.tagId === tagId && material.id !== materialId,
     );
-    if (clash) throw new ConflictError(`${filamentLabel(clash)} already uses tag ID ${tagId}`);
+    if (clash) throw new ConflictError(`${materialLabel(clash)} already uses tag ID ${tagId}`);
   }
 
   private async assertFilamentFree(filament: MaterialFilamentDto, materialId?: string) {
@@ -92,7 +92,7 @@ export class PrintMaterialsService extends BaseService {
         material.materialType === filament.materialType &&
         material.colorName === filament.colorName,
     );
-    if (clash) throw new ConflictError(`${filamentLabel(clash)} is already a material`);
+    if (clash) throw new ConflictError(`${materialLabel(clash)} is already a material`);
   }
 
   private async resolveFilament({ vendor, materialType, colorName }: MaterialFilamentDto) {
@@ -102,7 +102,7 @@ export class PrintMaterialsService extends BaseService {
     const color = material?.colors.find((entry) => entry.name === colorName);
 
     if (!material || !color) {
-      throw new UserError(`Bambuddy has no ${filamentLabel({ vendor, materialType, colorName })}`);
+      throw new UserError(`Bambuddy has no ${materialLabel({ materialType, colorName })}`);
     }
 
     return {

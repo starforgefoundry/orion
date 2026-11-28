@@ -8,7 +8,7 @@
   } from '$lib/frontend/components/form/OptionSelect.svelte';
   import ModalForm from '$lib/frontend/components/ModalForm.svelte';
   import type { ModalProps } from '$lib/frontend/components/utils';
-  import { filamentLabel, TAG_ID_LENGTH } from '$lib/utils/print-materials';
+  import { materialLabel, TAG_ID_LENGTH } from '$lib/utils/print-materials';
   import type { PrintMaterial } from '$lib/server/db/schema';
   import DicesIcon from '@lucide/svelte/icons/dices';
   import SpoolIcon from '@lucide/svelte/icons/spool';
@@ -42,7 +42,7 @@
 {/snippet}
 
 <ModalForm
-  title={material ? filamentLabel(material) : 'New Print Material'}
+  title={material ? materialLabel(material) : 'New Print Material'}
   icon={SpoolIcon}
   {onClose}
   submitLabel={editor.isNew ? 'Create Material' : 'Save Changes'}
