@@ -13,7 +13,6 @@
   import StepProgress from '$lib/frontend/components/StepProgress.svelte';
   import FormField from '$lib/frontend/components/form/FormField.svelte';
   import HiddenField from '$lib/frontend/components/form/HiddenField.svelte';
-  import OptionSelect from '$lib/frontend/components/form/OptionSelect.svelte';
   import NumberStepper from '$lib/frontend/components/form/NumberStepper.svelte';
   import TextArea from '$lib/frontend/components/form/TextArea.svelte';
   import TextInput from '$lib/frontend/components/form/TextInput.svelte';
@@ -30,19 +29,13 @@
   import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
   import ContactLine from './ContactLine.svelte';
   import HowItWorks from './HowItWorks.svelte';
+  import MaterialPicker from './MaterialPicker.svelte';
   import PrintRequestBanner from './PrintRequestBanner.svelte';
   import RequestsClosed from './RequestsClosed.svelte';
 
   let printRequestSettings = await getPublicPrintRequestForm();
 
   const manager = new PrintRequestForm(printRequestSettings.maxUploadMB);
-
-  const materialOptions = $derived(
-    printRequestSettings.materials.map((material) => ({
-      label: material.name,
-      value: material.id,
-    })),
-  );
 
   const supportedExtensions = $derived(parseFileExtensions(printRequestSettings.allowedFileTypes));
 
@@ -144,8 +137,8 @@
                 required
                 description={`PLA is recommended for most projects. To mix materials, note which parts in "Special Requests".`}
               >
-                <OptionSelect
-                  options={materialOptions}
+                <MaterialPicker
+                  materials={printRequestSettings.materials}
                   bind:value={manager.material}
                   placeholder="Select material"
                 />

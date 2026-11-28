@@ -31,11 +31,15 @@ export const publicPrintRequestFormDto = v.object({
     v.object({
       id: v.string(),
       name: v.string(),
+      materialType: v.nullable(v.string()),
+      colorName: v.nullable(v.string()),
+      colorHex: v.nullable(v.string()),
     }),
   ),
 });
 
 export type PublicPrintRequestFormDto = v.InferInput<typeof publicPrintRequestFormDto>;
+export type PublicPrintMaterialDto = PublicPrintRequestFormDto['materials'][number];
 
 export const bambuddySettings = v.object({
   serverUrl: v.pipe(v.string(), v.url('Enter a valid server URL')),
