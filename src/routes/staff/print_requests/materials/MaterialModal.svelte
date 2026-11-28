@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Button } from '$lib/components/ui/button';
   import { Input } from '$lib/components/ui/input';
+  import * as InputGroup from '$lib/components/ui/input-group';
   import { Separator } from '$lib/components/ui/separator';
   import { Spinner } from '$lib/components/ui/spinner';
   import { Switch } from '$lib/components/ui/switch';
@@ -12,6 +13,7 @@
   import type { ModalProps } from '$lib/frontend/components/utils';
   import { TAG_ID_LENGTH } from '$lib/utils/print-materials';
   import type { PrintMaterial } from '$lib/server/db/schema';
+  import DicesIcon from '@lucide/svelte/icons/dices';
   import SpoolIcon from '@lucide/svelte/icons/spool';
   import { untrack } from 'svelte';
   import { MaterialEditor } from './material-editor.svelte';
@@ -76,15 +78,27 @@
     description="The {TAG_ID_LENGTH}-character code printed on the spool label."
     error={editor.tagValid ? undefined : `Must be exactly ${TAG_ID_LENGTH} characters`}
   >
-    <Input
-      id="material-tag-id"
-      bind:value={editor.tagId}
-      maxlength={TAG_ID_LENGTH}
-      autocapitalize="characters"
-      autocomplete="off"
-      placeholder="Not set"
-      class="font-mono uppercase sm:max-w-40"
-    />
+    <InputGroup.Root class="sm:max-w-48">
+      <InputGroup.Input
+        id="material-tag-id"
+        bind:value={editor.tagId}
+        maxlength={TAG_ID_LENGTH}
+        autocapitalize="characters"
+        autocomplete="off"
+        placeholder="Not set"
+        class="font-mono uppercase"
+      />
+      <InputGroup.Addon align="inline-end">
+        <InputGroup.Button
+          size="icon-xs"
+          title="Random tag ID"
+          aria-label="Random tag ID"
+          onclick={() => editor.randomizeTag()}
+        >
+          <DicesIcon />
+        </InputGroup.Button>
+      </InputGroup.Addon>
+    </InputGroup.Root>
   </FormField>
 
   <Separator />

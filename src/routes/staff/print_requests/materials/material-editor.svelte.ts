@@ -1,4 +1,4 @@
-import { TAG_ID_LENGTH } from '$lib/utils/print-materials';
+import { TAG_ID_LENGTH, randomTagId } from '$lib/utils/print-materials';
 import {
   createPrintMaterial,
   getFilamentCatalog,
@@ -31,7 +31,7 @@ export class MaterialEditor {
     this.materialId = material?.id;
     this.name = material?.name ?? '';
     this.available = material?.available ?? true;
-    this.tagId = material?.tagId ?? '';
+    this.tagId = material ? (material.tagId ?? '') : randomTagId();
     this.vendor = material?.vendor ?? null;
     this.materialType = material?.materialType ?? null;
     this.colorName = material?.colorName ?? null;
@@ -81,6 +81,10 @@ export class MaterialEditor {
 
   get colorHex() {
     return this.colors.find((color) => color.name === this.colorName)?.hex ?? null;
+  }
+
+  randomizeTag() {
+    this.tagId = randomTagId();
   }
 
   selectVendor(vendor: string) {
