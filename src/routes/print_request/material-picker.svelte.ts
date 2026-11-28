@@ -1,8 +1,9 @@
 import type { PublicPrintMaterialDto } from '$lib/remotes/dtos/settings.dto';
-import { groupLabel, groupMaterials } from './material-groups';
+import { groupMaterials } from './material-groups';
 
 type MaterialPickerOptions = {
   materials: () => PublicPrintMaterialDto[];
+  typeOrder: () => string[];
   value: () => string;
   onChange: (id: string) => void;
 };
@@ -18,13 +19,15 @@ export class MaterialPickerState {
     this.#options = options;
   }
 
-  readonly groups = $derived.by(() => groupMaterials(this.#options.materials()));
+  readonly groups = $derived.by(() =>
+    groupMaterials(this.#options.materials(), this.#options.typeOrder()),
+  );
 
   readonly selected = $derived.by(() =>
     this.#options.materials().find((material) => material.id === this.#options.value()),
   );
 
-  readonly selectedGroup = $derived(this.selected ? groupLabel(this.selected) : undefined);
+  readonly selectedGroup = $derived(this.selected?.materialType);
 
   setOpen(open: boolean) {
     this.open = open;

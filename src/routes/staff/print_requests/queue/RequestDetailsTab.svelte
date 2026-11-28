@@ -5,10 +5,10 @@
   import { formatDate } from '$lib/frontend/format';
   import { PAYMENT_STATUS_DISPLAY } from '$lib/frontend/payment-status';
   import { formatCents } from '$lib/utils/billing';
+  import { filamentLabel } from '$lib/utils/print-materials';
   import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
   import LinkIcon from '@lucide/svelte/icons/link';
   import ReceiptIcon from '@lucide/svelte/icons/receipt';
-  import SpoolIcon from '@lucide/svelte/icons/spool';
   import TagIcon from '@lucide/svelte/icons/tag';
   import UserIcon from '@lucide/svelte/icons/user';
   import UserPenIcon from '@lucide/svelte/icons/user-pen';
@@ -54,17 +54,13 @@
         class="rounded-none border-0 border-b border-border sm:border-r sm:border-b-0"
       >
         <Item.Media class="size-9 translate-y-0! self-center! rounded-md bg-muted">
-          {#if request.material.colorHex}
-            <span
-              class="size-5 rounded-full border"
-              style={`background-color: ${request.material.colorHex}`}
-            ></span>
-          {:else}
-            <SpoolIcon class="size-4" />
-          {/if}
+          <span
+            class="size-5 rounded-full border"
+            style={`background-color: ${request.material.colorHex}`}
+          ></span>
         </Item.Media>
         <Item.Content class="min-w-0 gap-0.5">
-          <Item.Title class="max-w-full truncate">{request.material.name}</Item.Title>
+          <Item.Title class="max-w-full truncate">{filamentLabel(request.material)}</Item.Title>
           {#if request.materialCost && request.materialCost >= 0}
             <Item.Description>
               {formatCents(request.materialCost)} material · {request.buildplateCount}

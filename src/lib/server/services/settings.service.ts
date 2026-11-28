@@ -14,9 +14,10 @@ type LegacyPrintSquareSettings = {
 
 export class SettingsService extends BaseService {
   async getPublicPrintRequestForm(): Promise<PublicPrintRequestFormDto> {
-    const [settings, materials] = await Promise.all([
+    const [settings, materials, typeOrder] = await Promise.all([
       this.settingsRepository.getSetting('printRequest'),
       this.printMaterialsRepository.getAvailable(),
+      this.settingsRepository.getSetting('printMaterialTypeOrder'),
     ]);
 
     return {
@@ -25,13 +26,13 @@ export class SettingsService extends BaseService {
       announcementUntil: settings.announcementUntil,
       maxUploadMB: settings.maxUploadMB,
       allowedFileTypes: settings.allowedFileTypes,
-      materials: materials.map(({ id, name, materialType, colorName, colorHex }) => ({
+      materials: materials.map(({ id, materialType, colorName, colorHex }) => ({
         id,
-        name,
         materialType,
         colorName,
         colorHex,
       })),
+      materialTypeOrder: typeOrder.types,
     };
   }
 

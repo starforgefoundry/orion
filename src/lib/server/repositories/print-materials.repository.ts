@@ -2,10 +2,7 @@ import { schema } from '$lib/server/db/schema';
 import { BaseRepository } from '$lib/server/repositories/base.repository';
 import { and, eq, type InferInsertModel } from 'drizzle-orm';
 
-export type NewPrintMaterial = Pick<
-  InferInsertModel<typeof schema.printMaterial>,
-  'name' | 'available' | 'archived'
->;
+export type NewPrintMaterial = Omit<InferInsertModel<typeof schema.printMaterial>, 'id'>;
 
 export class PrintMaterialsRepository extends BaseRepository {
   async create(dto: NewPrintMaterial) {

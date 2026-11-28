@@ -144,21 +144,17 @@ const users = [
   { email: 'sam@starforgefoundry.com', name: 'Sam Chen' },
 ];
 
+const BAMBU_VENDOR = 'Bambu Lab';
+
 const materials = [
-  { name: 'PLA Basic - Black', type: 'PLA', color: 'Black', hex: '#000000', available: true },
-  { name: 'PLA Basic - White', type: 'PLA', color: 'Jade White', hex: '#FFFFFF', available: true },
-  { name: 'PLA Basic - Red', type: 'PLA', color: 'Red', hex: '#C12E1F', available: true },
-  {
-    name: 'PLA Matte - Sky Blue',
-    type: 'PLA',
-    color: 'Sky Blue',
-    hex: '#56B7E6',
-    available: true,
-  },
-  { name: 'PETG HF - Orange', type: 'PETG', color: 'Orange', hex: '#F99963', available: true },
-  { name: 'PETG HF - Gray', type: 'PETG', color: 'Gray', hex: '#8E9089', available: false },
-  { name: 'TPU 95A - Black', type: 'TPU', color: 'Black', hex: '#101820', available: true },
-  { name: 'ASA - Green', type: 'ASA', color: 'Green', hex: '#00AE42', available: false },
+  { type: 'PLA Basic', filamentId: 'GFA00', color: 'Black', hex: '#000000', available: true },
+  { type: 'PLA Basic', filamentId: 'GFA00', color: 'Jade White', hex: '#FFFFFF', available: true },
+  { type: 'PLA Basic', filamentId: 'GFA00', color: 'Red', hex: '#C12E1F', available: true },
+  { type: 'PLA Matte', filamentId: 'GFA01', color: 'Sky Blue', hex: '#56B7E6', available: true },
+  { type: 'PETG HF', filamentId: 'GFG02', color: 'Orange', hex: '#F99963', available: true },
+  { type: 'PETG HF', filamentId: 'GFG02', color: 'Gray', hex: '#8E9089', available: false },
+  { type: 'TPU 95A HF', filamentId: 'GFU00', color: 'Black', hex: '#101820', available: true },
+  { type: 'ASA', filamentId: 'GFB01', color: 'Green', hex: '#00AE42', available: false },
 ].map((material, index) => ({
   ...material,
   id: randomUUID(),
@@ -486,12 +482,12 @@ async function seedUsers(tx: Transaction) {
 async function seedPrintMaterials(tx: Transaction) {
   for (const m of materials) {
     await tx`
-      INSERT INTO print_material (id, name, available, archived, tag_id, vendor, material_type, color_name, color_hex)
-      VALUES (${m.id}, ${m.name}, ${m.available}, false, ${m.tagId}, 'Bambu Lab', ${m.type}, ${m.color}, ${m.hex})`;
+      INSERT INTO print_material (id, available, archived, tag_id, filament_id, vendor, material_type, color_name, color_hex)
+      VALUES (${m.id}, ${m.available}, false, ${m.tagId}, ${m.filamentId}, ${BAMBU_VENDOR}, ${m.type}, ${m.color}, ${m.hex})`;
   }
   await tx`
-    INSERT INTO print_material (id, name, available, archived, vendor, material_type)
-    VALUES (${randomUUID()}, 'Old Silk PLA - Gold', false, true, 'Generic', 'PLA')`;
+    INSERT INTO print_material (id, available, archived, filament_id, vendor, material_type, color_name, color_hex)
+    VALUES (${randomUUID()}, false, true, 'GFA05', ${BAMBU_VENDOR}, 'PLA Silk', 'Gold', '#F4A925')`;
 }
 
 async function seedSettings(tx: Transaction) {

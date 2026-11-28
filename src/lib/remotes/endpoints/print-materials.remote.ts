@@ -1,7 +1,7 @@
 import { command, query } from '$app/server';
 import {
   createPrintMaterialDto,
-  setMaterialSetupDto,
+  materialTypeOrderDto,
   updateAMSDto,
   updatePrintMaterialDto,
 } from '$lib/remotes/dtos/print-materials.dto';
@@ -12,8 +12,8 @@ export const getPrintMaterials = query(staffOnly(() => printMaterialsService.get
 
 export const createPrintMaterial = command(
   createPrintMaterialDto,
-  staffOnly(async (data) => {
-    const material = await printMaterialsService.createMaterial(data);
+  staffOnly(async (dto) => {
+    const material = await printMaterialsService.createMaterial(dto);
     await getPrintMaterials().refresh();
 
     return material;
@@ -23,22 +23,24 @@ export const createPrintMaterial = command(
 export const updatePrintMaterial = command(
   updatePrintMaterialDto,
   staffOnly(async (dto) => {
-    const { id, ...updates } = dto;
-
-    const response = await printMaterialsService.updateMaterial(id, updates);
+    const material = await printMaterialsService.updateMaterial(dto);
     await getPrintMaterials().refresh();
 
-    return response;
+    return material;
   }),
 );
 
-export const setMaterialSetup = command(
-  setMaterialSetupDto,
-  staffOnly(async (dto) => {
-    const response = await printMaterialsService.setSetup(dto);
-    await getPrintMaterials().refresh();
+export const getMaterialTypeOrder = query(
+  staffOnly(() => printMaterialsService.getMaterialTypeOrder()),
+);
 
-    return response;
+export const setMaterialTypeOrder = command(
+  materialTypeOrderDto,
+  staffOnly(async (dto) => {
+    const order = await printMaterialsService.setMaterialTypeOrder(dto);
+    await getMaterialTypeOrder().refresh();
+
+    return order;
   }),
 );
 

@@ -36,7 +36,7 @@ function printRequest(overrides: Partial<PrintRequestDetail> = {}) {
     email: 'jane@example.com',
     customerName: 'Jane Doe',
     projectName: 'Robot Arm',
-    material: factory.printMaterial({ name: 'PLA Basic - Black', materialType: 'PLA' }),
+    material: factory.printMaterial({ materialType: 'PLA' }),
     ...overrides,
   });
 }

@@ -15,6 +15,7 @@ import { sendTemplate } from '$lib/server/utils/email';
 import { printQueueUrl, printRequestStatusUrl } from '$lib/server/utils/payment-links';
 import { readyPaymentNote, releasePayment } from '$lib/server/utils/work-order';
 import { quoteRequiresCard } from '$lib/utils/billing';
+import { materialLabel } from '$lib/utils/print-materials';
 import { PRINT_REQUEST_STATUS, printSubmissionProblem } from '$lib/utils/print-request';
 import { DateTime } from 'luxon';
 
@@ -128,7 +129,7 @@ export class PrintRequestService extends BaseService {
       isQuote: request.isQuote,
       submissionDate: request.submissionDate.toISO()!,
       completionDate: request.completionDate?.toISO() ?? null,
-      materialName: request.material.name,
+      materialName: materialLabel(request.material),
       files: request.files.map((file) => ({ fileName: file.fileName, quantity: file.quantity })),
       payment: payment && {
         status: payment.status,

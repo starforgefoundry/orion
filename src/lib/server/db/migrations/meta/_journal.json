@@ -78,6 +78,13 @@
       "when": 1794802828861,
       "tag": "0010_service_completion",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795889910972,
+      "tag": "0011_material_from_bambuddy",
+      "breakpoints": true
     }
   ]
 }

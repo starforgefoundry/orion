@@ -1,11 +1,27 @@
-import type {
-  CreatePrintMaterialDto,
-  UpdatePrintMaterialDto,
-} from '$lib/remotes/dtos/print-materials.dto';
+import type { FilamentVendorDto } from '$lib/remotes/dtos/print-materials.dto';
 import { factory } from '$test/factory';
 import { newTestService, type ServiceMocks } from '$test/utils';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrintMaterialsService } from './print-materials.service';
+
+const CATALOG: FilamentVendorDto[] = [
+  {
+    vendor: 'Bambu Lab',
+    materials: [
+      {
+        material: 'PLA Basic',
+        filamentId: 'GFA00',
+        colors: [
+          { name: 'Black', hex: '#000000' },
+          { name: 'Red', hex: '#C12E1F' },
+        ],
+      },
+    ],
+  },
+];
+
+const BLACK_PLA = { vendor: 'Bambu Lab', materialType: 'PLA Basic', colorName: 'Black' };
+const RED_PLA = { ...BLACK_PLA, colorName: 'Red' };
 
 describe(PrintMaterialsService.name, () => {
   let sut: PrintMaterialsService;
@@ -13,93 +29,127 @@ describe(PrintMaterialsService.name, () => {
 
   beforeEach(() => {
     ({ sut, mocks } = newTestService(PrintMaterialsService));
+    vi.spyOn(sut, 'getFilamentCatalog').mockResolvedValue(CATALOG);
+    mocks.printMaterialsRepository.getAll.mockResolvedValue([]);
+    mocks.printMaterialsRepository.getActive.mockResolvedValue([]);
+    mocks.printMaterialsRepository.create.mockImplementation(async (row) =>
+      factory.printMaterial(row),
+    );
+    mocks.printMaterialsRepository.update.mockImplementation(async (id, updates) =>
+      factory.printMaterial({ id, ...updates }),
+    );
   });
 
   describe('getMaterials', () => {
     it('should return every material that is not archived', async () => {
-      const materials = [factory.printMaterial(), factory.printMaterial({ name: 'ABS' })];
+      const materials = [factory.printMaterial(), factory.printMaterial({ colorName: 'Red' })];
       mocks.printMaterialsRepository.getActive.mockResolvedValue(materials);
 
       const result = await sut.getMaterials();
 
       expect(result).toEqual(materials);
     });
-
-    it('should return empty array when no materials exist', async () => {
-      mocks.printMaterialsRepository.getActive.mockResolvedValue([]);
-
-      const result = await sut.getMaterials();
-
-      expect(result).toEqual([]);
-    });
   });
 
   describe('createMaterial', () => {
-    it('should create a new material with correct parameters', async () => {
-      const dto: CreatePrintMaterialDto = { name: 'PETG', available: true };
-      mocks.printMaterialsRepository.create.mockResolvedValue(factory.printMaterial(dto));
+    it('should store the filament with its color and filament id from the catalog', async () => {
+      await sut.createMaterial({ available: true, tagId: 'A1B2C3D4', filament: RED_PLA });
 
-      await sut.createMaterial(dto);
-
-      expect(mocks.printMaterialsRepository.create).toHaveBeenCalledWith(dto);
+      expect(mocks.printMaterialsRepository.create).toHaveBeenCalledWith({
+        available: true,
+        tagId: 'A1B2C3D4',
+        ...RED_PLA,
+        colorHex: '#C12E1F',
+        filamentId: 'GFA00',
+      });
     });
 
-    it('should create unavailable material', async () => {
-      const dto: CreatePrintMaterialDto = { name: 'TPU', available: false };
-      mocks.printMaterialsRepository.create.mockResolvedValue(factory.printMaterial(dto));
+    it('should reject a filament Bambuddy does not have', async () => {
+      const filament = { ...BLACK_PLA, colorName: 'Plaid' };
 
-      await sut.createMaterial(dto);
+      await expect(sut.createMaterial({ available: true, tagId: null, filament })).rejects.toThrow(
+        'Bambuddy has no Bambu Lab PLA Basic · Plaid',
+      );
+    });
 
-      expect(mocks.printMaterialsRepository.create).toHaveBeenCalledWith(dto);
+    it('should reject a second active material for the same filament', async () => {
+      mocks.printMaterialsRepository.getActive.mockResolvedValue([factory.printMaterial()]);
+
+      await expect(
+        sut.createMaterial({ available: true, tagId: null, filament: BLACK_PLA }),
+      ).rejects.toThrow('Bambu Lab PLA Basic · Black is already a material');
+    });
+
+    it('should reject a tag ID another material uses', async () => {
+      mocks.printMaterialsRepository.getAll.mockResolvedValue([
+        factory.printMaterial({ tagId: 'A1B2C3D4' }),
+      ]);
+
+      await expect(
+        sut.createMaterial({ available: true, tagId: 'A1B2C3D4', filament: RED_PLA }),
+      ).rejects.toThrow('Bambu Lab PLA Basic · Black already uses tag ID A1B2C3D4');
+    });
+
+    it('should reject the empty slot tag ID', async () => {
+      await expect(
+        sut.createMaterial({ available: true, tagId: 'EMPTY---', filament: RED_PLA }),
+      ).rejects.toThrow('reserved for the empty slot card');
     });
   });
 
   describe('updateMaterial', () => {
-    it('should update material and return the updated row', async () => {
-      const updates: Omit<UpdatePrintMaterialDto, 'id'> = { name: 'Updated PLA' };
-      const updated = factory.printMaterial({ id: 'mat-123', name: 'Updated PLA' });
-      mocks.printMaterialsRepository.update.mockResolvedValue(updated);
+    it('should only change the fields given', async () => {
+      await sut.updateMaterial({ id: 'mat-1', available: false });
 
-      const result = await sut.updateMaterial('mat-123', updates);
-
-      expect(mocks.printMaterialsRepository.update).toHaveBeenCalledWith('mat-123', updates);
-      expect(result).toEqual(updated);
+      expect(mocks.printMaterialsRepository.update).toHaveBeenCalledWith('mat-1', {
+        available: false,
+      });
+      expect(sut.getFilamentCatalog).not.toHaveBeenCalled();
     });
 
-    it('should update material availability', async () => {
-      const updates: Omit<UpdatePrintMaterialDto, 'id'> = { available: false };
-      mocks.printMaterialsRepository.update.mockResolvedValue(
-        factory.printMaterial({ id: 'mat-456', available: false }),
-      );
+    it('should let a material keep its own filament and tag', async () => {
+      const material = factory.printMaterial({ id: 'mat-1', tagId: 'A1B2C3D4' });
+      mocks.printMaterialsRepository.getAll.mockResolvedValue([material]);
+      mocks.printMaterialsRepository.getActive.mockResolvedValue([material]);
 
-      const result = await sut.updateMaterial('mat-456', updates);
+      await sut.updateMaterial({ id: 'mat-1', tagId: 'A1B2C3D4', filament: BLACK_PLA });
 
-      expect(mocks.printMaterialsRepository.update).toHaveBeenCalledWith('mat-456', updates);
-      expect(result.available).toBe(false);
+      expect(mocks.printMaterialsRepository.update).toHaveBeenCalledWith('mat-1', {
+        tagId: 'A1B2C3D4',
+        ...BLACK_PLA,
+        colorHex: '#000000',
+        filamentId: 'GFA00',
+      });
     });
 
-    it('should handle multiple field updates simultaneously', async () => {
-      const updates: Omit<UpdatePrintMaterialDto, 'id'> = {
-        name: 'PETG Premium',
-        available: true,
-      };
-      mocks.printMaterialsRepository.update.mockResolvedValue(
-        factory.printMaterial({ id: 'mat-789', ...updates }),
-      );
+    it('should clear the tag ID when given null', async () => {
+      await sut.updateMaterial({ id: 'mat-1', tagId: null });
 
-      const result = await sut.updateMaterial('mat-789', updates);
-
-      expect(mocks.printMaterialsRepository.update).toHaveBeenCalledWith('mat-789', updates);
-      expect(result.name).toBe('PETG Premium');
-      expect(result.available).toBe(true);
+      expect(mocks.printMaterialsRepository.update).toHaveBeenCalledWith('mat-1', {
+        tagId: null,
+      });
     });
 
-    it('should throw error when material not found', async () => {
-      mocks.printMaterialsRepository.update.mockRejectedValue(new Error('Material not found'));
+    it('should reject switching to a filament another material already is', async () => {
+      mocks.printMaterialsRepository.getActive.mockResolvedValue([
+        factory.printMaterial({ id: 'other', colorName: 'Red' }),
+      ]);
 
-      await expect(sut.updateMaterial('nonexistent-mat', { name: 'New Name' })).rejects.toThrow(
-        'Material not found',
+      await expect(sut.updateMaterial({ id: 'mat-1', filament: RED_PLA })).rejects.toThrow(
+        'is already a material',
       );
+    });
+  });
+
+  describe('material type order', () => {
+    it('should save the order to settings', async () => {
+      mocks.settingsRepository.setSetting.mockImplementation(async (_key, value) => value);
+
+      await sut.setMaterialTypeOrder({ types: ['PLA Basic', 'PETG HF'] });
+
+      expect(mocks.settingsRepository.setSetting).toHaveBeenCalledWith('printMaterialTypeOrder', {
+        types: ['PLA Basic', 'PETG HF'],
+      });
     });
   });
 
@@ -122,7 +172,7 @@ describe(PrintMaterialsService.name, () => {
       mocks.bambuddyRepository.configureAmsSlot.mockResolvedValue(undefined);
       mocks.bambuddyRepository.resetAmsSlot.mockResolvedValue(undefined);
       mocks.printMaterialsRepository.getActive.mockResolvedValue([
-        factory.printMaterial({ name: 'PLA', tagId: 'A1B2C3D4', filamentId: 'GFA00' }),
+        factory.printMaterial({ tagId: 'A1B2C3D4' }),
       ]);
 
       await sut.updateAMS('SF-01', { filaments: ['EMPTY---', 'A1B2C3D4'] });
@@ -141,24 +191,6 @@ describe(PrintMaterialsService.name, () => {
         7,
         { amsId: 0, trayId: 1 },
         expect.objectContaining({ tray_info_idx: 'GFA00' }),
-      );
-    });
-  });
-
-  describe('edge cases', () => {
-    it('should handle repository errors in getMaterials', async () => {
-      mocks.printMaterialsRepository.getActive.mockRejectedValue(new Error('Database error'));
-
-      await expect(sut.getMaterials()).rejects.toThrow('Database error');
-    });
-
-    it('should handle repository errors in createMaterial', async () => {
-      mocks.printMaterialsRepository.create.mockRejectedValue(
-        new Error('Failed to create material'),
-      );
-
-      await expect(sut.createMaterial({ name: 'Error Material', available: true })).rejects.toThrow(
-        'Failed to create material',
       );
     });
   });
