@@ -84,4 +84,19 @@ describe(mergeTypeOrder.name, () => {
   it('adds types that were never ordered at the end', () => {
     expect(mergeTypeOrder(['PLA Basic'], ['PLA Basic', 'ASA'])).toEqual(['PLA Basic', 'ASA']);
   });
+
+  it('keeps a new type where it was moved', () => {
+    expect(mergeTypeOrder(['PLA Basic'], ['ASA', 'PLA Basic'])).toEqual(['ASA', 'PLA Basic']);
+  });
+
+  it('keeps a new type moved between others, with unused types still in their slot', () => {
+    const saved = ['PLA Basic', 'TPU', 'PETG HF'];
+
+    expect(mergeTypeOrder(saved, ['PLA Basic', 'ASA', 'PETG HF'])).toEqual([
+      'PLA Basic',
+      'TPU',
+      'ASA',
+      'PETG HF',
+    ]);
+  });
 });

@@ -43,8 +43,8 @@ export function byTypeOrder(order: string[]) {
  */
 export function mergeTypeOrder(saved: string[], reordered: string[]) {
   const inUse = new Set(reordered);
-  const next = reordered.filter((type) => saved.includes(type)).values();
-  const added = reordered.filter((type) => !saved.includes(type));
+  const next = reordered.values();
+  const merged = saved.map((type) => (inUse.has(type) ? next.next().value! : type));
 
-  return [...saved.map((type) => (inUse.has(type) ? next.next().value! : type)), ...added];
+  return [...merged, ...next];
 }
