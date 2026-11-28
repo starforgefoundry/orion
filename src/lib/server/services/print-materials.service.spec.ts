@@ -68,7 +68,7 @@ describe(PrintMaterialsService.name, () => {
       const filament = { ...BLACK_PLA, colorName: 'Plaid' };
 
       await expect(sut.createMaterial({ available: true, tagId: null, filament })).rejects.toThrow(
-        'Bambuddy has no Bambu Lab PLA Basic · Plaid',
+        'Bambuddy has no PLA Basic · Plaid',
       );
     });
 
@@ -77,7 +77,7 @@ describe(PrintMaterialsService.name, () => {
 
       await expect(
         sut.createMaterial({ available: true, tagId: null, filament: BLACK_PLA }),
-      ).rejects.toThrow('Bambu Lab PLA Basic · Black is already a material');
+      ).rejects.toThrow('PLA Basic · Black is already a material');
     });
 
     it('should reject a tag ID another material uses', async () => {
@@ -87,7 +87,7 @@ describe(PrintMaterialsService.name, () => {
 
       await expect(
         sut.createMaterial({ available: true, tagId: 'A1B2C3D4', filament: RED_PLA }),
-      ).rejects.toThrow('Bambu Lab PLA Basic · Black already uses tag ID A1B2C3D4');
+      ).rejects.toThrow('PLA Basic · Black already uses tag ID A1B2C3D4');
     });
 
     it('should reject the empty slot tag ID', async () => {

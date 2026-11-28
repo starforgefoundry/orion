@@ -5,7 +5,7 @@
   import { formatDate } from '$lib/frontend/format';
   import { PAYMENT_STATUS_DISPLAY } from '$lib/frontend/payment-status';
   import { formatCents } from '$lib/utils/billing';
-  import { filamentLabel } from '$lib/utils/print-materials';
+  import { materialLabel } from '$lib/utils/print-materials';
   import ExternalLinkIcon from '@lucide/svelte/icons/external-link';
   import LinkIcon from '@lucide/svelte/icons/link';
   import ReceiptIcon from '@lucide/svelte/icons/receipt';
@@ -60,7 +60,7 @@
           ></span>
         </Item.Media>
         <Item.Content class="min-w-0 gap-0.5">
-          <Item.Title class="max-w-full truncate">{filamentLabel(request.material)}</Item.Title>
+          <Item.Title class="max-w-full truncate">{materialLabel(request.material)}</Item.Title>
           {#if request.materialCost && request.materialCost >= 0}
             <Item.Description>
               {formatCents(request.materialCost)} material · {request.buildplateCount}

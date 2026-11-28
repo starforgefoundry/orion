@@ -15,16 +15,15 @@ export const PRINTER_LABEL_PREFIX = 'SF-';
 /** Printed on the empty slot card. Scanning it in a slot's position clears that AMS slot. */
 export const EMPTY_SLOT_TAG_ID = 'EMPTY---';
 
-type FilamentFields = { vendor: string; materialType: string; colorName: string };
-
-/** What customers see, e.g. "PLA Basic · Jade White". */
-export function materialLabel({ materialType, colorName }: Omit<FilamentFields, 'vendor'>) {
+/** e.g. "PLA Basic · Jade White". */
+export function materialLabel({
+  materialType,
+  colorName,
+}: {
+  materialType: string;
+  colorName: string;
+}) {
   return `${materialType} · ${colorName}`;
-}
-
-/** What staff see, with the vendor, e.g. "Bambu Lab PLA Basic · Jade White". */
-export function filamentLabel(filament: FilamentFields) {
-  return `${filament.vendor} ${materialLabel(filament)}`;
 }
 
 /** Puts types in the order staff chose, with any they haven't placed after them alphabetically. */
