@@ -25,7 +25,13 @@ export class SettingsService extends BaseService {
       announcementUntil: settings.announcementUntil,
       maxUploadMB: settings.maxUploadMB,
       allowedFileTypes: settings.allowedFileTypes,
-      materials: materials.map((material) => ({ id: material.id, name: material.name })),
+      materials: materials.map(({ id, name, materialType, colorName, colorHex }) => ({
+        id,
+        name,
+        materialType,
+        colorName,
+        colorHex,
+      })),
     };
   }
 

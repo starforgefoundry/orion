@@ -119,7 +119,15 @@ describe(SettingsService.name, () => {
         announcementUntil: '2026-09-24T17:00:00.000Z',
         maxUploadMB: 1000,
         allowedFileTypes: '.stl',
-        materials: [{ id: 'material-1', name: 'PLA' }],
+        materials: [
+          {
+            id: 'material-1',
+            name: 'PLA',
+            materialType: 'PLA',
+            colorName: 'Black',
+            colorHex: '000000',
+          },
+        ],
       });
     });
 
