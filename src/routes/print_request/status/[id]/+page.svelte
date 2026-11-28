@@ -148,6 +148,9 @@
           {#each request.files as file, index (index)}
             <InfoRow label={index === 0 ? 'Files' : ''}>
               {file.fileName}{file.quantity > 1 ? ` ×${file.quantity}` : ''}
+              {#if file.materialName}
+                <span class="block text-xs text-muted-foreground">{file.materialName}</span>
+              {/if}
             </InfoRow>
           {/each}
         </dl>

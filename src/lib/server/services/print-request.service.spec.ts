@@ -29,12 +29,17 @@ function printRequestSettings(discordWebhookUrl: string) {
   };
 }
 
+const AVAILABLE_MATERIAL_IDS = ['mat-1', 'mat-2', 'material-456', 'material-789'];
+
 describe(PrintRequestService.name, () => {
   let sut: PrintRequestService;
   let mocks: ServiceMocks;
 
   beforeEach(() => {
     ({ sut, mocks } = newTestService(PrintRequestService));
+    mocks.printMaterialsRepository.getAvailable.mockResolvedValue(
+      AVAILABLE_MATERIAL_IDS.map((id) => factory.printMaterial({ id })),
+    );
   });
 
   describe('submitPrintRequest', () => {
@@ -132,6 +137,61 @@ describe(PrintRequestService.name, () => {
         dto.files,
       );
       expect(uploaded).toBe(true);
+    });
+
+    it('stores a part material picked in place of the project one', async () => {
+      const printRequest = factory.printRequest();
+      const dto: SubmitPrintRequestDto = {
+        customer: { name: 'Test', email: 'test@test.com' },
+        projectName: 'Test',
+        material: 'mat-1',
+        files: [
+          { file: new File(['a'], 'body.stl'), filename: 'body.stl', quantity: 1 },
+          {
+            file: new File(['b'], 'gasket.stl'),
+            filename: 'gasket.stl',
+            quantity: 1,
+            material: 'mat-2',
+          },
+        ],
+      };
+      stubSubmission(printRequest);
+
+      await sut.submitPrintRequest(dto);
+
+      expect(mocks.printFilesRepository.uploadFiles).toHaveBeenCalledWith(
+        printRequest.id,
+        dto.files,
+      );
+    });
+
+    it.each([
+      ['the project', { material: 'gone' }],
+      [
+        'a part',
+        {
+          files: [
+            {
+              file: new File(['b'], 'gasket.stl'),
+              filename: 'gasket.stl',
+              quantity: 1,
+              material: 'gone',
+            },
+          ],
+        },
+      ],
+    ])('rejects a material that is not available for %s', async (_, overrides) => {
+      const dto: SubmitPrintRequestDto = {
+        customer: { name: 'Test', email: 'test@test.com' },
+        projectName: 'Test',
+        material: 'mat-1',
+        files: [{ file: new File(['data'], 'part.stl'), filename: 'part.stl', quantity: 1 }],
+        ...overrides,
+      };
+      stubSubmission(factory.printRequest());
+
+      await expect(sut.submitPrintRequest(dto)).rejects.toThrow('no longer available');
+      expect(mocks.printRequestRepository.submit).not.toHaveBeenCalled();
     });
   });
 

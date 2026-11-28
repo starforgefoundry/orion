@@ -48,3 +48,17 @@ export function mergeTypeOrder(saved: string[], reordered: string[]) {
 
   return [...merged, ...next];
 }
+
+/** A part's own material, or the project's when the customer kept the default. */
+export function partMaterial<Material>(part: { material: Material | null }, project: Material) {
+  return part.material ?? project;
+}
+
+/** Every material type a request prints in, e.g. "PLA Basic, PETG HF". */
+export function materialTypesUsed<Material extends { materialType: string }>(
+  project: Material,
+  parts: { material: Material | null }[],
+) {
+  const materials = parts.length > 0 ? parts.map((part) => partMaterial(part, project)) : [project];
+  return [...new Set(materials.map((material) => material.materialType))].join(', ');
+}

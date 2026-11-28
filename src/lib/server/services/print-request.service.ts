@@ -26,6 +26,7 @@ export class PrintRequestService extends BaseService {
     const settings = await this.settingsRepository.getSetting('printRequest');
     const problem = printSubmissionProblem(settings, dto.files);
     if (problem) throw new PrintSubmissionError(problem);
+    await this.assertMaterialsAvailable(dto);
 
     const printRequest = await this.printRequestRepository.submit(dto);
     await this.printFilesRepository.uploadFiles(printRequest.id, dto.files);
@@ -34,6 +35,17 @@ export class PrintRequestService extends BaseService {
     runInBackground(this.sendSubmittedEmail(printRequest.id), 'send print request submitted email');
 
     return { printRequestId: printRequest.id };
+  }
+
+  private async assertMaterialsAvailable({ material, files }: SubmitPrintRequestDto) {
+    const available = new Set(
+      (await this.printMaterialsRepository.getAvailable()).map((entry) => entry.id),
+    );
+    const chosen = [material, ...files.map((file) => file.material).filter(Boolean)];
+
+    if (!chosen.every((id) => id && available.has(id))) {
+      throw new PrintSubmissionError('A material you picked is no longer available.');
+    }
   }
 
   async getPrintRequests() {
@@ -130,7 +142,11 @@ export class PrintRequestService extends BaseService {
       submissionDate: request.submissionDate.toISO()!,
       completionDate: request.completionDate?.toISO() ?? null,
       materialName: materialLabel(request.material),
-      files: request.files.map((file) => ({ fileName: file.fileName, quantity: file.quantity })),
+      files: request.files.map((file) => ({
+        fileName: file.fileName,
+        quantity: file.quantity,
+        materialName: file.material && materialLabel(file.material),
+      })),
       payment: payment && {
         status: payment.status,
         lineItems: payment.lineItems,

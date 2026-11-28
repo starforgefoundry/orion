@@ -101,6 +101,8 @@ export const printRequestFile = pgTable('print_request_file', {
   fileName: text('file_name').notNull(),
   fileUrl: text('file_url').notNull(),
   quantity: integer('quantity').notNull().default(1),
+  /** Set when the customer picked a different material for this part than for the project. */
+  materialId: text('material_id').references(() => printMaterial.id),
 });
 
 export type PrintRequestFile = InferSelectModel<typeof printRequestFile>;

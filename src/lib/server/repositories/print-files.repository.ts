@@ -3,7 +3,12 @@ import { BaseRepository } from '$lib/server/repositories/base.repository';
 import { fileUrl, openFile, saveFile } from '$lib/server/utils/storage';
 import { eq } from 'drizzle-orm';
 
-export type UploadedPrintFile = { file: File; filename: string; quantity: number };
+export type UploadedPrintFile = {
+  file: File;
+  filename: string;
+  quantity: number;
+  material?: string;
+};
 
 export class PrintFilesRepository extends BaseRepository {
   async uploadFiles(printRequestId: string, files: UploadedPrintFile[]) {
@@ -20,6 +25,7 @@ export class PrintFilesRepository extends BaseRepository {
         fileName: file.filename,
         fileUrl: key,
         quantity: file.quantity,
+        materialId: file.material || null,
       });
     }
 

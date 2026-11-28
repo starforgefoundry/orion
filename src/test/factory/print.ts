@@ -35,6 +35,7 @@ export function printRequestFile(overrides: Partial<PrintRequestFile> = {}): Pri
     fileName: 'part.stl',
     fileUrl: 'print-files/part.stl',
     quantity: 1,
+    materialId: null,
     ...overrides,
   };
 }

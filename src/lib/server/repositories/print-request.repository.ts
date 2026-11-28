@@ -3,6 +3,9 @@ import { paginate, type PageRequest } from '$lib/server/db/pagination';
 import { BaseRepository } from '$lib/server/repositories/base.repository';
 import { PRINT_REQUEST_STATUS } from '$lib/utils/print-request';
 import { count, desc, eq, ilike, or } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+
+const fileMaterial = alias(schema.printMaterial, 'file_material');
 
 export type NewPrintRequest = {
   customer: { name: string; email: string };
@@ -96,6 +99,7 @@ export class PrintRequestRepository extends BaseRepository {
         schema.printRequestFile,
         eq(schema.printRequest.id, schema.printRequestFile.printRequestId),
       )
+      .leftJoin(fileMaterial, eq(schema.printRequestFile.materialId, fileMaterial.id))
       .leftJoin(schema.billingCode, eq(schema.printRequest.billingCode, schema.billingCode.code))
       .leftJoin(schema.organization, eq(schema.billingCode.organizationId, schema.organization.id))
       .where(eq(schema.printRequest.id, id));
@@ -108,7 +112,9 @@ export class PrintRequestRepository extends BaseRepository {
       organization: first.organization,
       payment: first.payment,
       material: first.print_material,
-      files: result.map((r) => r.print_request_file).filter((f) => f !== null),
+      files: result.flatMap((row) =>
+        row.print_request_file ? [{ ...row.print_request_file, material: row.file_material }] : [],
+      ),
     };
   }
 
