@@ -24,6 +24,7 @@ import {
   quoteRequiresCard,
   type PaymentStatus,
 } from '$lib/utils/billing';
+import { materialTypesUsed } from '$lib/utils/print-materials';
 import { printBill } from '$lib/utils/print-pricing';
 import { PRINT_REQUEST_STATUS } from '$lib/utils/print-request';
 import { DateTime } from 'luxon';
@@ -106,7 +107,7 @@ export class PrintPaymentService extends BaseService {
     ]);
     const bill = printBill(
       {
-        materialType: request.material.materialType,
+        materialType: materialTypesUsed(request.material, request.files),
         materialCost,
         buildPlates,
         isMember,

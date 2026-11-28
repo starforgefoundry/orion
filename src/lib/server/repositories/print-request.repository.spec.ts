@@ -76,4 +76,20 @@ describeWithDatabase('PrintRequestRepository.getById', () => {
       files: [],
     });
   });
+
+  it('returns each part with the material picked for it, if any', async () => {
+    const project = await database.insert.printMaterial();
+    const gasket = await database.insert.printMaterial({ materialType: 'TPU 95A HF' });
+    const request = await database.insert.printRequest({ material: project.id });
+    const body = await database.insert.printRequestFile({ printRequestId: request.id });
+    const seal = await database.insert.printRequestFile({
+      printRequestId: request.id,
+      materialId: gasket.id,
+    });
+
+    const { files } = (await repository.getById(request.id))!;
+
+    expect(files.find((file) => file.id === body.id)?.material).toBeNull();
+    expect(files.find((file) => file.id === seal.id)?.material).toMatchObject({ id: gasket.id });
+  });
 });

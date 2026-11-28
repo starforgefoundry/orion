@@ -8,6 +8,8 @@ export const printRequestFileDto = v.object({
   file: v.file(),
   filename: v.string(),
   quantity: v.pipe(v.number(), v.integer(), v.minValue(1)),
+  /** Empty when the part uses the project's material. */
+  material: v.optional(v.string(), ''),
 });
 
 export type PrintRequestFileDto = v.InferInput<typeof printRequestFileDto>;
@@ -103,8 +105,10 @@ export const searchPrintRequestsDto = v.object({
 
 export type SearchPrintRequestsDto = v.InferOutput<typeof searchPrintRequestsDto>;
 
+export type PrintRequestFileDetail = PrintRequestFile & { material: PrintMaterial | null };
+
 export type PrintRequestDto = Omit<PrintRequest, 'material'> & {
   payment: Payment | null;
   material: PrintMaterial;
-  files: PrintRequestFile[];
+  files: PrintRequestFileDetail[];
 };

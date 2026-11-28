@@ -30,12 +30,17 @@
   import ContactLine from './ContactLine.svelte';
   import HowItWorks from './HowItWorks.svelte';
   import MaterialPicker from './MaterialPicker.svelte';
+  import { SAME_AS_PROJECT } from './material-picker.svelte';
+  import { materialLabel } from '$lib/utils/print-materials';
   import PrintRequestBanner from './PrintRequestBanner.svelte';
   import RequestsClosed from './RequestsClosed.svelte';
 
   let printRequestSettings = await getPublicPrintRequestForm();
 
-  const manager = new PrintRequestForm(printRequestSettings.maxUploadMB);
+  const manager = new PrintRequestForm(
+    printRequestSettings.maxUploadMB,
+    printRequestSettings.materials,
+  );
 
   const supportedExtensions = $derived(parseFileExtensions(printRequestSettings.allowedFileTypes));
 
@@ -120,7 +125,7 @@
       </div>
 
       <div class={cn('flex flex-col gap-6', manager.step !== STEPS.PROJECT && 'hidden')}>
-        <div class="grid gap-6 lg:grid-cols-2">
+        <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <div class="flex flex-col gap-3">
             <section class="flex flex-col gap-4 rounded-xl border bg-card p-5 sm:p-6">
               <h2 class="text-base font-semibold">Project Details</h2>
@@ -135,7 +140,7 @@
               <FormField
                 label="Material"
                 required
-                description={`PLA is recommended for most projects. To mix materials, note which parts in "Special Requests".`}
+                description="PLA is recommended for most projects. Each file uses this unless you change it in the file list."
               >
                 <MaterialPicker
                   materials={printRequestSettings.materials}
@@ -208,29 +213,53 @@
               {:else}
                 <ul class="max-h-96 divide-y overflow-y-auto rounded-lg border">
                   {#each manager.files as file, index (file)}
-                    <li class="flex items-center gap-2 p-2 pl-3">
+                    {@const partMaterial = manager.materialFor(file)}
+                    <li class="flex flex-wrap items-center gap-2 p-2 pl-3">
                       <FileBoxIcon class="size-5 shrink-0 text-muted-foreground" />
-                      <div class="min-w-0 flex-1">
+                      <div class="min-w-48 flex-1">
                         <p class="truncate text-sm font-medium">{file.filename}</p>
-                        <p class="text-xs text-muted-foreground">{formatBytes(file.file.size)}</p>
+                        <p class="truncate text-xs text-muted-foreground">
+                          {formatBytes(file.file.size)}
+                          {#if partMaterial}
+                            ·
+                            <span
+                              class={cn(file.material !== SAME_AS_PROJECT && 'text-foreground')}
+                            >
+                              {materialLabel(partMaterial)}
+                            </span>
+                          {/if}
+                        </p>
                       </div>
-                      <NumberStepper
-                        value={file.quantity}
-                        min={1}
-                        onChange={(quantity) => manager.setQuantity(index, quantity)}
-                      />
-                      <IconButton
-                        icon={TrashIcon}
-                        aria-label="Remove file"
-                        class="text-destructive"
-                        onclick={() => manager.removeFile(index)}
-                      />
+                      <div class="ml-auto flex items-center gap-2">
+                        <MaterialPicker
+                          materials={printRequestSettings.materials}
+                          typeOrder={printRequestSettings.materialTypeOrder}
+                          projectMaterial={manager.material}
+                          bind:value={file.material}
+                          aria-label={`Material for ${file.filename}`}
+                        />
+                        <NumberStepper
+                          value={file.quantity}
+                          min={1}
+                          onChange={(quantity) => manager.setQuantity(index, quantity)}
+                        />
+                        <IconButton
+                          icon={TrashIcon}
+                          aria-label="Remove file"
+                          class="text-destructive"
+                          onclick={() => manager.removeFile(index)}
+                        />
+                      </div>
                       <input
                         {...submitPrintRequestForm.fields.files[index].filename.as('text')}
                         hidden
                       />
                       <input
                         {...submitPrintRequestForm.fields.files[index].quantity.as('number')}
+                        hidden
+                      />
+                      <input
+                        {...submitPrintRequestForm.fields.files[index].material.as('text')}
                         hidden
                       />
                       <input

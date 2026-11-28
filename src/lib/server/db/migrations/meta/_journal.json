@@ -85,6 +85,13 @@
       "when": 1795889910972,
       "tag": "0011_material_from_bambuddy",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795891658070,
+      "tag": "0012_per_part_material",
+      "breakpoints": true
     }
   ]
 }

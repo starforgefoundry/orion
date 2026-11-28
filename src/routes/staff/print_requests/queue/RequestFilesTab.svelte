@@ -4,6 +4,7 @@
   import { cn } from '$lib/frontend/cn';
   import IconButton from '$lib/frontend/components/IconButton.svelte';
   import Section from '$lib/frontend/components/Section.svelte';
+  import { filamentLabel } from '$lib/utils/print-materials';
   import CheckIcon from '@lucide/svelte/icons/check';
   import DownloadIcon from '@lucide/svelte/icons/download';
   import FileBoxIcon from '@lucide/svelte/icons/file-box';
@@ -58,7 +59,18 @@
     {#each request.files as file (file.id)}
       <li class="flex min-h-12 items-center gap-3 py-2 text-base">
         <FileBoxIcon class="size-5 shrink-0 text-muted-foreground" />
-        <span class="min-w-0 flex-1 truncate">{file.fileName}</span>
+        <div class="min-w-0 flex-1">
+          <p class="truncate">{file.fileName}</p>
+          {#if file.material}
+            <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span
+                class="size-2.5 shrink-0 rounded-full border"
+                style={`background-color: ${file.material.colorHex}`}
+              ></span>
+              <span class="truncate">{filamentLabel(file.material)}</span>
+            </p>
+          {/if}
+        </div>
         {#if quantities.isEditing}
           <Input
             type="number"

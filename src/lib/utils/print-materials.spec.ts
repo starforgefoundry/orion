@@ -7,6 +7,7 @@ import {
   filamentLabel,
   materialLabel,
   mergeTypeOrder,
+  materialTypesUsed,
   randomTagId,
 } from './print-materials';
 
@@ -98,5 +99,28 @@ describe(mergeTypeOrder.name, () => {
       'ASA',
       'PETG HF',
     ]);
+  });
+});
+
+describe(materialTypesUsed.name, () => {
+  const PLA = { materialType: 'PLA Basic' };
+  const PETG = { materialType: 'PETG HF' };
+
+  it('names the project material when no part overrides it', () => {
+    expect(materialTypesUsed(PLA, [{ material: null }, { material: null }])).toBe('PLA Basic');
+  });
+
+  it('lists each type once across parts', () => {
+    const parts = [{ material: null }, { material: PETG }, { material: PETG }];
+
+    expect(materialTypesUsed(PLA, parts)).toBe('PLA Basic, PETG HF');
+  });
+
+  it('leaves out the project material when every part overrides it', () => {
+    expect(materialTypesUsed(PLA, [{ material: PETG }])).toBe('PETG HF');
+  });
+
+  it('names the project material when there are no parts', () => {
+    expect(materialTypesUsed(PLA, [])).toBe('PLA Basic');
   });
 });

@@ -59,6 +59,7 @@ export function rowInserter(database: TestDatabase) {
     carBayClosure: inserter(schema.carBayClosure, factory.carBayClosure),
     printMaterial: inserter(schema.printMaterial, factory.printMaterial),
     printRequest: inserter(schema.printRequest, factory.printRequest),
+    printRequestFile: inserter(schema.printRequestFile, factory.printRequestFile),
     service: inserter(schema.service, factory.service),
     serviceRequest: inserter(schema.serviceRequest, factory.serviceRequest),
   };

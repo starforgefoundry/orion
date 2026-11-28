@@ -10,6 +10,7 @@
   import { enhanceWithToast } from '$lib/frontend/form-submit';
   import type { PrintRequestDto } from '$lib/remotes/dtos/print-request.dto';
   import { getPricingInfo, upsertPaymentForm } from '$lib/remotes/endpoints/print-payment.remote';
+  import { materialTypesUsed } from '$lib/utils/print-materials';
   import { printBill } from '$lib/utils/print-pricing';
   import DollarSignIcon from '@lucide/svelte/icons/dollar-sign';
 
@@ -49,7 +50,7 @@
     pricingInfo.current &&
       printBill(
         {
-          materialType: request.material.materialType,
+          materialType: materialTypesUsed(request.material, request.files),
           materialCost,
           buildPlates,
           isMember: pricingInfo.current.isMember,

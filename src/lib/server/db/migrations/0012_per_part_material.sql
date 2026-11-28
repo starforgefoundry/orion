@@ -1,0 +1,2 @@
+ALTER TABLE "print_request_file" ADD COLUMN "material_id" text;--> statement-breakpoint
+ALTER TABLE "print_request_file" ADD CONSTRAINT "print_request_file_material_id_print_material_id_fk" FOREIGN KEY ("material_id") REFERENCES "public"."print_material"("id") ON DELETE no action ON UPDATE no action;
