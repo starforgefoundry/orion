@@ -14,7 +14,14 @@ import { forEachSettled, runInBackground } from '$lib/server/utils/background';
 import { sendOnce } from '$lib/server/utils/reminders';
 import { readyPaymentNote, releasePayment, type WorkOrder } from '$lib/server/utils/work-order';
 import { fileUrl } from '$lib/server/utils/storage';
-import { buildBill, PAYMENT_STATUS, PAYMENT_TYPE, type PaymentStatus } from '$lib/utils/billing';
+import {
+  buildBill,
+  centsToDollars,
+  isPayableOnline,
+  PAYMENT_STATUS,
+  PAYMENT_TYPE,
+  type PaymentStatus,
+} from '$lib/utils/billing';
 import {
   answersProblem,
   formAnswers,
@@ -237,7 +244,7 @@ export class ServiceService extends BaseService {
       throw new ServiceRequestError('Only unpaid requests can be quoted.');
     }
     // Services have no approval step: the quote is the bill.
-    return await this.paymentRepository.save(
+    const priced = await this.paymentRepository.save(
       {
         type: PAYMENT_TYPE.SERVICE_REQUEST,
         status: PAYMENT_STATUS.PENDING,
@@ -246,6 +253,19 @@ export class ServiceService extends BaseService {
       },
       payment.id,
     );
+    if (isPayableOnline(priced)) {
+      await this.emailPayment(workOrder(request, serviceName, priced), priced);
+    }
+    return priced;
+  }
+
+  private async emailPayment(order: WorkOrder, payment: Payment) {
+    await sendTemplate(this, order.email, order.sender, 'service_payment', {
+      customerName: order.customerName,
+      serviceName: order.itemName,
+      total: centsToDollars(payment.total),
+      paymentUrl: order.link,
+    });
   }
 }
 

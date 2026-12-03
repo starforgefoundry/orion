@@ -460,6 +460,10 @@ describe(ServiceService.name, () => {
   });
 
   describe('priceRequest', () => {
+    beforeEach(() => {
+      vi.mocked(sendTemplate).mockResolvedValue();
+    });
+
     it('turns the quote into a pending bill with one line item', async () => {
       stubRequest();
 
@@ -475,6 +479,25 @@ describe(ServiceService.name, () => {
         PAYMENT_ID,
       );
       expect(payment).toMatchObject({ status: PAYMENT_STATUS.PENDING, total: 6000 });
+    });
+
+    it('emails the customer a link to pay the quote', async () => {
+      stubRequest();
+
+      await sut.priceRequest({ id: REQUEST_ID, price: 6000 });
+
+      expect(sendTemplate).toHaveBeenCalledWith(
+        sut,
+        'jane@example.com',
+        SENDERS.foundry,
+        'service_payment',
+        {
+          customerName: 'Jane Doe',
+          serviceName: 'Laser Engraving',
+          total: '60.00',
+          paymentUrl: `https://orion.example.com/pay/${PAYMENT_ID}`,
+        },
+      );
     });
 
     it('re-prices a bill that is still unpaid', async () => {
