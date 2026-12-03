@@ -103,7 +103,7 @@ export class ServiceRequestDetail {
     this.savingQuote = true;
     const saved = await submitWithToast(
       () => priceServiceRequest({ id: this.requestId, price: this.quote }),
-      { success: 'Quote saved', error: 'Failed to save quote' },
+      { success: 'Quote sent to customer', error: 'Failed to send quote' },
     );
     this.savingQuote = false;
     if (saved) this.quoteDraft = undefined;

@@ -44,6 +44,10 @@ const PAYMENT_URL: TemplateVariable = {
   description: 'Link to the page where the customer pays',
   example: 'https://orion.starforgefoundry.com/pay/example',
 };
+const SERVICE_NAME: TemplateVariable = {
+  description: 'Name of the service requested',
+  example: 'Laser Cutting',
+};
 const BOOKING_URL: TemplateVariable = {
   description: 'Link to view or cancel the booking',
   example: 'https://orion.starforgefoundry.com/booking/example',
@@ -142,11 +146,22 @@ export const EMAIL_TEMPLATE_DEFINITIONS = {
     group: EMAIL_TEMPLATE_GROUP.SERVICES,
     variables: {
       customerName: CUSTOMER_NAME,
-      serviceName: { description: 'Name of the service requested', example: 'Laser Cutting' },
+      serviceName: SERVICE_NAME,
       paymentNote: {
         description: 'A sentence about payment: paid or still due',
         example: 'You can see your request and its cost breakdown here:',
       },
+      paymentUrl: PAYMENT_URL,
+    },
+  },
+  service_payment: {
+    name: 'Service Payment',
+    description: 'Sent when staff price a service request and payment is due.',
+    group: EMAIL_TEMPLATE_GROUP.SERVICES,
+    variables: {
+      customerName: CUSTOMER_NAME,
+      serviceName: SERVICE_NAME,
+      total: DOLLARS_DUE,
       paymentUrl: PAYMENT_URL,
     },
   },
