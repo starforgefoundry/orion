@@ -1,7 +1,5 @@
 <script lang="ts">
   import { TIME_FORMAT } from '$lib/frontend/format';
-  import { Checkbox } from '$lib/components/ui/checkbox';
-  import { Label } from '$lib/components/ui/label';
   import type { CarBayBookingForm } from '$lib/frontend/car-bay-booking-form.svelte';
   import FormField from '$lib/frontend/components/form/FormField.svelte';
   import OptionSelect, {
@@ -16,9 +14,11 @@
     form: CarBayBookingForm;
     /** Staff pick the start time in the form; customers pick it on the calendar. */
     editableSchedule?: boolean;
+    /** Staff book for themselves, so their form asks for no customer details. */
+    collectsCustomer?: boolean;
   }
 
-  let { form, editableSchedule = false }: Props = $props();
+  let { form, editableSchedule = false, collectsCustomer = true }: Props = $props();
 
   const fieldId = $props.id();
 
@@ -86,43 +86,38 @@
     </div>
   </Section>
 
-  <Section title={editableSchedule ? 'Customer' : 'Your details'}>
-    <div class="flex flex-col gap-4">
-      <FormField label="Full name" for="{fieldId}-name" required>
-        <TextInput id="{fieldId}-name" bind:value={form.customerName} placeholder="John Doe" />
-      </FormField>
-
-      <div class="grid gap-4 sm:grid-cols-2">
-        <FormField label="Email" for="{fieldId}-email" required>
-          <TextInput
-            id="{fieldId}-email"
-            type="email"
-            bind:value={form.customerEmail}
-            placeholder="john@example.com"
-          />
+  {#if collectsCustomer}
+    <Section title="Your details">
+      <div class="flex flex-col gap-4">
+        <FormField label="Full name" for="{fieldId}-name" required>
+          <TextInput id="{fieldId}-name" bind:value={form.customerName} placeholder="John Doe" />
         </FormField>
 
-        <FormField label="Phone" for="{fieldId}-phone" required>
-          <TextInput
-            id="{fieldId}-phone"
-            type="tel"
-            bind:value={form.customerPhone}
-            placeholder="(555) 123-4567"
-          />
-        </FormField>
-      </div>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <FormField label="Email" for="{fieldId}-email" required>
+            <TextInput
+              id="{fieldId}-email"
+              type="email"
+              bind:value={form.customerEmail}
+              placeholder="john@example.com"
+            />
+          </FormField>
 
-      {#if form.checksMembership}
+          <FormField label="Phone" for="{fieldId}-phone" required>
+            <TextInput
+              id="{fieldId}-phone"
+              type="tel"
+              bind:value={form.customerPhone}
+              placeholder="(555) 123-4567"
+            />
+          </FormField>
+        </div>
+
         <p class="text-sm text-muted-foreground">
           Members get member pricing. We check your email against Starforge memberships on the next
           step.
         </p>
-      {:else}
-        <div class="flex items-center gap-2">
-          <Checkbox id="{fieldId}-member" bind:checked={form.isMember} />
-          <Label for="{fieldId}-member">Customer is a Starforge member</Label>
-        </div>
-      {/if}
-    </div>
-  </Section>
+      </div>
+    </Section>
+  {/if}
 </div>

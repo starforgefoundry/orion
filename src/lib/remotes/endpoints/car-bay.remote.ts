@@ -71,7 +71,7 @@ export const staffBookCarBay = command(
   staffBookCarBayDto,
   exposeUserErrors(async (dto) => {
     const user = verifyAuth();
-    return await carBayService.staffBook(dto, user.email);
+    return await carBayService.staffBook(dto, user);
   }),
 );
 

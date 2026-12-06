@@ -16,7 +16,10 @@ import {
 } from '$lib/utils/car-bay';
 import { DateTime } from 'luxon';
 import BookingDetailModal from './BookingDetailModal.svelte';
+import CloseBayModal from './CloseBayModal.svelte';
+import SlotActionModal from './SlotActionModal.svelte';
 import StaffBookingModal from './StaffBookingModal.svelte';
+import { SLOT_ACTION, type SlotAction } from './staff-entry.svelte';
 
 /** Staff can book any time, however far ahead. */
 const STAFF_BOOKING = { enforceHorizon: false };
@@ -70,21 +73,27 @@ export class StaffBaySchedule {
     await this.schedule.refresh();
   }
 
-  openNewBooking(date: string, startHour: number) {
+  async chooseSlotAction(date: string, startHour: number) {
+    const action = await modalManager.show(SlotActionModal, { date, startHour });
+    if (action) await this.open(action, date, startHour);
+  }
+
+  async openToday(action: SlotAction) {
     if (!this.rules) return;
-    modalManager.show(StaffBookingModal, {
+    const date = this.today.toISODate()!;
+    await this.open(action, date, this.rules.slotHours(date)[0]);
+  }
+
+  async open(action: SlotAction, date: string, startHour: number) {
+    if (!this.rules) return;
+    const modal = action === SLOT_ACTION.BOOK ? StaffBookingModal : CloseBayModal;
+    const saved = await modalManager.show(modal, {
       date,
       startHour,
       blocks: () => this.blocks,
       rules: this.rules,
-      onBooked: () => this.refresh(),
     });
-  }
-
-  openFirstAvailable() {
-    if (!this.rules) return;
-    const date = this.today.toISODate()!;
-    this.openNewBooking(date, this.rules.slotHours(date)[0]);
+    if (saved) await this.refresh();
   }
 
   openBooking(bookingId: string) {

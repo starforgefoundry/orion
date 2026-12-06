@@ -1,23 +1,17 @@
+import type { EnumValue } from '$lib/utils/enum';
 import { CarBayBookingForm } from '$lib/frontend/car-bay-booking-form.svelte';
 import { submitWithToast } from '$lib/frontend/form-submit';
 import { staffBookCarBay, staffCloseCarBay } from '$lib/remotes/endpoints/car-bay.remote';
 import {
   CAR_BAY_TIER,
-  CAR_BAY_TIER_NAMES,
   type CarBayBlock,
   type CarBayClosureRequest,
   type CarBayRules,
-  type CarBayTier,
 } from '$lib/utils/car-bay';
 
-export const CLOSED_ENTRY = 'closed';
-
-export type StaffEntryType = CarBayTier | typeof CLOSED_ENTRY;
-
-export const STAFF_ENTRY_NAMES: Record<StaffEntryType, string> = {
-  ...CAR_BAY_TIER_NAMES,
-  [CLOSED_ENTRY]: 'Closed',
-};
+/** What staff can do with an open slot on the schedule. */
+export const SLOT_ACTION = { BOOK: 'book', CLOSE: 'close' } as const;
+export type SlotAction = EnumValue<typeof SLOT_ACTION>;
 
 type EntryContext = { rules: CarBayRules; blocks: () => CarBayBlock[] };
 
@@ -29,6 +23,7 @@ export class CarBayClosureForm {
   endDate = $state('');
   endHour = $state(0);
   reason = $state('');
+  submitting = $state(false);
 
   #context: EntryContext;
 
@@ -99,15 +94,23 @@ export class CarBayClosureForm {
       this.endHour = this.startHour + 1;
     }
   }
+
+  async submit() {
+    this.submitting = true;
+    const ok = await submitWithToast(
+      () => staffCloseCarBay({ ...this.request, reason: this.reason }),
+      { success: 'Bay closed', error: 'Failed to close the bay' },
+    );
+    this.submitting = false;
+    return ok;
+  }
 }
 
-/** The staff "New Booking" form, which either books a customer in or closes the bay. */
-export class StaffBayEntry {
-  type = $state<StaffEntryType>(CAR_BAY_TIER.QUICK_JOB);
+/** A booking for the signed-in staff member, so it needs only a time. */
+export class StaffBookingEntry {
   submitting = $state(false);
 
   readonly booking: CarBayBookingForm;
-  readonly closure: CarBayClosureForm;
 
   constructor(context: EntryContext, start: EntryStart) {
     this.booking = new CarBayBookingForm(
@@ -119,47 +122,20 @@ export class StaffBayEntry {
       },
       { tier: CAR_BAY_TIER.QUICK_JOB, ...start },
     );
-    this.closure = new CarBayClosureForm(context, start);
   }
 
-  isClosure = $derived(this.type === CLOSED_ENTRY);
+  canSubmit = $derived(this.#fits());
 
-  canSubmit = $derived(this.#canSubmitActive());
-
-  #canSubmitActive() {
-    return this.isClosure ? this.closure.fits : this.booking.canSubmit;
-  }
-
-  get date() {
-    return this.booking.date;
-  }
-
-  set date(date: string) {
-    this.booking.date = date;
-    this.closure.setStartDate(date);
-  }
-
-  setType(type: StaffEntryType) {
-    this.type = type;
-    if (type !== CLOSED_ENTRY) this.booking.tier = type;
+  #fits() {
+    return this.booking.fits;
   }
 
   async submit() {
     this.submitting = true;
-    const ok = this.isClosure
-      ? await submitWithToast(
-          () => staffCloseCarBay({ ...this.closure.request, reason: this.closure.reason }),
-          { success: 'Bay closed', error: 'Failed to close the bay' },
-        )
-      : await submitWithToast(
-          () =>
-            staffBookCarBay({
-              request: this.booking.request,
-              ...this.booking.customer(),
-              isMember: this.booking.isMember,
-            }),
-          { success: 'Booking added', error: 'Failed to add booking' },
-        );
+    const ok = await submitWithToast(() => staffBookCarBay({ request: this.booking.request }), {
+      success: 'Booking added',
+      error: 'Failed to add booking',
+    });
     this.submitting = false;
     return ok;
   }

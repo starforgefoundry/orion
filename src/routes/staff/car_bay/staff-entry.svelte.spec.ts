@@ -2,8 +2,8 @@ import { staffBookCarBay, staffCloseCarBay } from '$lib/remotes/endpoints/car-ba
 import { SPACE_ZONE } from '$lib/utils/space';
 import { CarBayRules, DEFAULT_CAR_BAY_POLICY, type CarBayBlock } from '$lib/utils/car-bay';
 import { DateTime } from 'luxon';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { CarBayClosureForm, CLOSED_ENTRY, StaffBayEntry } from './staff-entry.svelte';
+import { describe, expect, it, vi } from 'vitest';
+import { CarBayClosureForm, StaffBookingEntry } from './staff-entry.svelte';
 
 vi.mock('$lib/remotes/endpoints/car-bay.remote', () => ({
   staffBookCarBay: vi.fn(),
@@ -20,6 +20,7 @@ vi.mock('$lib/frontend/form-submit', () => ({
 // A weekday, when the bay opens at 16:00 and closes at 21:00.
 const MONDAY = '2026-10-12';
 const TUESDAY = '2026-10-13';
+const FUTURE_MONDAY = '2030-10-14';
 const OPEN_HOUR = DEFAULT_CAR_BAY_POLICY.weekdayOpenHour;
 const CLOSE_HOUR = DEFAULT_CAR_BAY_POLICY.weekdayCloseHour;
 
@@ -75,20 +76,12 @@ describe(CarBayClosureForm.name, () => {
     expect(form.fits).toBe(false);
     expect(form.period).toBeNull();
   });
-});
-
-describe(StaffBayEntry.name, () => {
-  let entry: StaffBayEntry;
-
-  beforeEach(() => {
-    entry = new StaffBayEntry(context(), { date: MONDAY, startHour: OPEN_HOUR });
-  });
 
   it('closes the bay with the closure request and reason', async () => {
-    entry.setType(CLOSED_ENTRY);
-    entry.closure.reason = 'Lift inspection';
+    const form = new CarBayClosureForm(context(), { date: MONDAY, startHour: OPEN_HOUR });
+    form.reason = 'Lift inspection';
 
-    await entry.submit();
+    await form.submit();
 
     expect(staffCloseCarBay).toHaveBeenCalledWith({
       startDate: MONDAY,
@@ -97,13 +90,27 @@ describe(StaffBayEntry.name, () => {
       endHour: OPEN_HOUR + 1,
       reason: 'Lift inspection',
     });
-    expect(staffBookCarBay).not.toHaveBeenCalled();
+    expect(form.submitting).toBe(false);
+  });
+});
+
+describe(StaffBookingEntry.name, () => {
+  it('books staff with only the time they picked', async () => {
+    const entry = new StaffBookingEntry(context(), { date: FUTURE_MONDAY, startHour: OPEN_HOUR });
+
+    expect(entry.canSubmit).toBe(true);
+    await entry.submit();
+
+    expect(staffBookCarBay).toHaveBeenCalledWith({ request: entry.booking.request });
     expect(entry.submitting).toBe(false);
   });
 
-  it('moves the closure start when the date changes', () => {
-    entry.date = TUESDAY;
+  it('cannot submit a time that does not fit', () => {
+    const entry = new StaffBookingEntry(context(), {
+      date: FUTURE_MONDAY,
+      startHour: CLOSE_HOUR,
+    });
 
-    expect(entry.closure.startDate).toBe(TUESDAY);
+    expect(entry.canSubmit).toBe(false);
   });
 });

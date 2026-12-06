@@ -1,5 +1,6 @@
 import { SPACE_ZONE } from '$lib/utils/space';
 import {
+  CAR_BAY_CUSTOMER_TYPE,
   CAR_BAY_STATUS,
   CAR_BAY_TIER,
   CarBayRuleError,
@@ -26,7 +27,7 @@ function booking(start: string, end: string) {
     startAt: at(start),
     endAt,
     blockedUntil: rules.blockedUntil(endAt),
-    isMember: true,
+    customerType: CAR_BAY_CUSTOMER_TYPE.MEMBER,
     customerName: 'Jane Doe',
     customerEmail: 'jane@example.com',
     customerPhone: '555-0100',

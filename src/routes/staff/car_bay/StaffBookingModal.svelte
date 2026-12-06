@@ -7,44 +7,45 @@
   import TextInput from '$lib/frontend/components/form/TextInput.svelte';
   import ModalForm from '$lib/frontend/components/ModalForm.svelte';
   import type { ModalProps } from '$lib/frontend/components/utils';
-  import type { CarBayBlock, CarBayRules } from '$lib/utils/car-bay';
+  import {
+    CAR_BAY_TIER_NAMES,
+    type CarBayBlock,
+    type CarBayRules,
+    type CarBayTier,
+  } from '$lib/utils/car-bay';
   import CarIcon from '@lucide/svelte/icons/car';
   import CheckIcon from '@lucide/svelte/icons/check';
   import { untrack } from 'svelte';
-  import ClosureFields from './ClosureFields.svelte';
-  import { STAFF_ENTRY_NAMES, StaffBayEntry, type StaffEntryType } from './staff-entry.svelte';
+  import { StaffBookingEntry } from './staff-entry.svelte';
 
-  interface Props extends ModalProps {
+  interface Props extends ModalProps<boolean> {
     date: string;
     startHour: number;
     blocks: () => CarBayBlock[];
     rules: CarBayRules;
-    onBooked: () => Promise<void>;
   }
 
-  let { onClose, date, startHour, blocks, rules, onBooked }: Props = $props();
+  let { onClose, date, startHour, blocks, rules }: Props = $props();
 
   const fieldId = $props.id();
 
-  const entry = untrack(() => new StaffBayEntry({ rules, blocks }, { date, startHour }));
+  const entry = untrack(() => new StaffBookingEntry({ rules, blocks }, { date, startHour }));
 
-  const typeOptions: SelectOption[] = Object.entries(STAFF_ENTRY_NAMES).map(([value, label]) => ({
+  const tierOptions: SelectOption[] = Object.entries(CAR_BAY_TIER_NAMES).map(([value, label]) => ({
     value,
     label,
   }));
 
   async function handleSubmit() {
-    if (!(await entry.submit())) return;
-    await onBooked();
-    onClose();
+    if (await entry.submit()) onClose(true);
   }
 </script>
 
 <ModalForm
-  title={entry.isClosure ? 'Close the Car Bay' : 'New Car Bay Booking'}
+  title="Staff Booking"
   icon={CarIcon}
-  {onClose}
-  submitLabel={entry.isClosure ? 'Close Bay' : 'Add Booking'}
+  onClose={() => onClose()}
+  submitLabel="Add Booking"
   submitIcon={CheckIcon}
   canSubmit={entry.canSubmit}
   submitting={entry.submitting}
@@ -53,27 +54,19 @@
   <div class="grid gap-4 sm:grid-cols-2">
     <FormField label="Type" required>
       <OptionSelect
-        options={typeOptions}
-        value={entry.type}
-        onValueChange={(value) => entry.setType(value as StaffEntryType)}
+        options={tierOptions}
+        value={entry.booking.tier}
+        onValueChange={(value) => (entry.booking.tier = value as CarBayTier)}
       />
     </FormField>
     <FormField label="Date" for="{fieldId}-date" required>
-      <TextInput id="{fieldId}-date" type="date" bind:value={entry.date} />
+      <TextInput id="{fieldId}-date" type="date" bind:value={entry.booking.date} />
     </FormField>
   </div>
 
-  {#if entry.isClosure}
-    <ClosureFields form={entry.closure} />
-    <p class="text-xs text-muted-foreground">
-      Customers see closed times as unavailable. Click the closure on the schedule to reopen. To
-      stop all bookings until further notice, turn off Accept Car Bay Bookings in settings.
-    </p>
-  {:else}
-    <CarBayBookingFields form={entry.booking} editableSchedule />
-    <p class="text-xs text-muted-foreground">
-      Staff bookings are free and can be made any distance ahead. The customer still gets a
-      confirmation email.
-    </p>
-  {/if}
+  <CarBayBookingFields form={entry.booking} editableSchedule collectsCustomer={false} />
+  <p class="text-xs text-muted-foreground">
+    The booking is in your name. It is free and has no overrun charges. Customers book and pay on
+    the public form.
+  </p>
 </ModalForm>

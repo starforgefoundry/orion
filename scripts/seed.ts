@@ -26,10 +26,12 @@ import {
   type PaymentType,
 } from '../src/lib/utils/billing.ts';
 import {
+  CAR_BAY_CUSTOMER_TYPE,
   CAR_BAY_STATUS,
   CAR_BAY_TIER,
   CAR_BAY_TIER_NAMES,
   CarBayRules,
+  customerTypeFor,
   DEFAULT_CAR_BAY_POLICY,
   type CarBayTier,
 } from '../src/lib/utils/car-bay.ts';
@@ -703,11 +705,11 @@ async function seedCustomerViews(tx: Transaction, organization: Organization) {
   const [customerName, customerEmail] = GUEST_CUSTOMER;
   const overrunEnd = bayTime(-4, 19);
   await tx`
-    INSERT INTO car_bay_booking (id, tier, status, start_at, end_at, blocked_until, is_member,
+    INSERT INTO car_bay_booking (id, tier, status, start_at, end_at, blocked_until, customer_type,
       customer_name, customer_email, customer_phone, created_by_email, booking_token, created_date)
     VALUES (${DEMO.OVERRUN_BOOKING}, ${CAR_BAY_TIER.HOURLY}, ${CAR_BAY_STATUS.CONFIRMED},
       ${bayTime(-4, 17).toISO()}, ${overrunEnd.toISO()}, ${CAR_BAY_RULES.blockedUntil(overrunEnd).toISO()},
-      false, ${customerName}, ${customerEmail}, '555-0100', ${DEV_USER_EMAIL}, ${DEMO.CAR_BAY_TOKEN},
+      ${CAR_BAY_CUSTOMER_TYPE.NON_MEMBER}, ${customerName}, ${customerEmail}, '555-0100', ${DEV_USER_EMAIL}, ${DEMO.CAR_BAY_TOKEN},
       ${daysAgo(5)})`;
 
   const overruns = [
@@ -918,11 +920,11 @@ async function seedCarBay(tx: Transaction) {
           })
         : null;
     await tx`
-      INSERT INTO car_bay_booking (id, tier, status, start_at, end_at, blocked_until, is_member,
+      INSERT INTO car_bay_booking (id, tier, status, start_at, end_at, blocked_until, customer_type,
         customer_name, customer_email, customer_phone, payment_id, created_by_email, booking_token, created_date)
       VALUES (${randomUUID()}, ${booking.tier}, ${booking.status}, ${booking.startAt.toISO()},
         ${booking.endAt.toISO()}, ${CAR_BAY_RULES.blockedUntil(booking.endAt).toISO()},
-        ${isMember}, ${customerName}, ${customerEmail}, '555-0100',
+        ${customerTypeFor(isMember)}, ${customerName}, ${customerEmail}, '555-0100',
         ${paymentId}, ${paymentId ? null : DEV_USER_EMAIL}, ${randomUUID()},
         ${daysAgo(3)})`;
   }

@@ -41,7 +41,6 @@ export class CarBayBookingForm {
   customerName = $state('');
   customerEmail = $state('');
   customerPhone = $state('');
-  isMember = $state(false);
 
   #context: BookingFormContext;
   #now = DateTime.now();
@@ -139,9 +138,7 @@ export class CarBayBookingForm {
     this.checksMembership && (!this.emailChecked || this.#lookedUpMembership() === undefined),
   );
 
-  memberRate = $derived(
-    this.checksMembership ? (this.#lookedUpMembership() ?? false) : this.isMember,
-  );
+  memberRate = $derived(this.#lookedUpMembership() ?? false);
 
   lineItems = $derived.by(() => {
     const rates = this.#context.rates();
