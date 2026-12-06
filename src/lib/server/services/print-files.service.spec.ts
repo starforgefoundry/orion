@@ -2,17 +2,16 @@ import { verifySignedUrl } from '$lib/server/utils/signed-url';
 import { factory } from '$test/factory';
 import { newTestService, type ServiceMocks } from '$test/utils';
 import JSZip from 'jszip';
-import type { ReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PrintFilesService } from './print-files.service';
 
-function storedFile(fileName: string, contents: string) {
+function storedFile(fileName: string, contents: string, quantity = 1) {
   return {
     fileName,
-    size: contents.length,
-    stream: Readable.from([Buffer.from(contents)]) as ReadStream,
+    quantity,
+    readStream: () => Readable.from([Buffer.from(contents)]),
   };
 }
 
@@ -53,8 +52,25 @@ describe(PrintFilesService.name, () => {
       const archive = await unzip(await sut.downloadRequestZIP('request-multi'));
 
       expect(mocks.printFilesRepository.openForRequest).toHaveBeenCalledWith('request-multi');
-      expect(await archive.file('Gabe Smith - part1.stl')?.async('string')).toBe('first');
-      expect(await archive.file('Gabe Smith - part2.stl')?.async('string')).toBe('second');
+      expect(await archive.file('Gabe Smith - part1_1.stl')?.async('string')).toBe('first');
+      expect(await archive.file('Gabe Smith - part2_1.stl')?.async('string')).toBe('second');
+    });
+
+    it('should add one numbered file per ordered copy', async () => {
+      mocks.printFilesRepository.openForRequest.mockResolvedValue([
+        storedFile('part1.stl', 'first', 3),
+        storedFile('part2.stl', 'second'),
+      ]);
+
+      const archive = await unzip(await sut.downloadRequestZIP('request-quantity'));
+
+      expect(Object.keys(archive.files).sort()).toEqual([
+        'Gabe Smith - part1_1.stl',
+        'Gabe Smith - part1_2.stl',
+        'Gabe Smith - part1_3.stl',
+        'Gabe Smith - part2_1.stl',
+      ]);
+      expect(await archive.file('Gabe Smith - part1_3.stl')?.async('string')).toBe('first');
     });
 
     it('should reject when the request does not exist', async () => {

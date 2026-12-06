@@ -1,6 +1,7 @@
 import { NotFoundError } from '$lib/errors';
 import { BaseService } from '$lib/server/services/base.service';
 import { signUrl } from '$lib/server/utils/signed-url';
+import { copyFileNames } from '$lib/utils/print-request';
 import JSZip from 'jszip';
 import { Readable } from 'node:stream';
 
@@ -21,7 +22,9 @@ export class PrintFilesService extends BaseService {
 
     const zip = new JSZip();
     for (const file of files) {
-      zip.file(`${request.customerName} - ${file.fileName}`, file.stream);
+      for (const name of copyFileNames(file.fileName, file.quantity)) {
+        zip.file(`${request.customerName} - ${name}`, file.readStream());
+      }
     }
 
     return new Readable().wrap(zip.generateNodeStream({ streamFiles: true }));

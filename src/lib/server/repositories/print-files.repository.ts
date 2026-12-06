@@ -2,6 +2,12 @@ import { schema } from '$lib/server/db/schema';
 import { BaseRepository } from '$lib/server/repositories/base.repository';
 import { fileUrl, openFile, saveFile } from '$lib/server/utils/storage';
 import { eq } from 'drizzle-orm';
+import { Readable } from 'node:stream';
+
+/** Waits to open the file until the ZIP reads it, so high quantities don't exhaust file handles. */
+async function* readStoredFile(key: string) {
+  yield* (await openFile(key)).stream;
+}
 
 export type UploadedPrintFile = {
   file: File;
@@ -47,8 +53,10 @@ export class PrintFilesRepository extends BaseRepository {
       .from(schema.printRequestFile)
       .where(eq(schema.printRequestFile.printRequestId, printRequestId));
 
-    return await Promise.all(
-      files.map(async (file) => ({ fileName: file.fileName, ...(await openFile(file.fileUrl)) })),
-    );
+    return files.map((file) => ({
+      fileName: file.fileName,
+      quantity: file.quantity,
+      readStream: () => Readable.from(readStoredFile(file.fileUrl)),
+    }));
   }
 }
