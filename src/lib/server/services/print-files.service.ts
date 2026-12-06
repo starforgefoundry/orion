@@ -25,7 +25,7 @@ export class PrintFilesService extends BaseService {
       for (let copy = 1; copy <= file.quantity; copy++) {
         zip.file(
           `${request.customerName} - ${numberedFileName(file.fileName, copy)}`,
-          await file.openStream(),
+          file.readStream(),
         );
       }
     }

@@ -2,7 +2,6 @@ import { verifySignedUrl } from '$lib/server/utils/signed-url';
 import { factory } from '$test/factory';
 import { newTestService, type ServiceMocks } from '$test/utils';
 import JSZip from 'jszip';
-import type { ReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
 import { buffer } from 'node:stream/consumers';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -12,7 +11,7 @@ function storedFile(fileName: string, contents: string, quantity = 1) {
   return {
     fileName,
     quantity,
-    openStream: async () => Readable.from([Buffer.from(contents)]) as ReadStream,
+    readStream: () => Readable.from([Buffer.from(contents)]),
   };
 }
 

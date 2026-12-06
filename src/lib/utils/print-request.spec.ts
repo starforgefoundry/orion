@@ -28,7 +28,10 @@ describe('numberedFileName', () => {
 
   it('appends the number when there is no extension', () => {
     expect(numberedFileName('arm', 1)).toBe('arm_1');
-    expect(numberedFileName('.stl', 2)).toBe('.stl_2');
+  });
+
+  it('keeps a leading-dot name recognized as a model', () => {
+    expect(numberedFileName('.stl', 2)).toBe('_2.stl');
   });
 });
 
