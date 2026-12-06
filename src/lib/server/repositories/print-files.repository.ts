@@ -48,7 +48,11 @@ export class PrintFilesRepository extends BaseRepository {
       .where(eq(schema.printRequestFile.printRequestId, printRequestId));
 
     return await Promise.all(
-      files.map(async (file) => ({ fileName: file.fileName, ...(await openFile(file.fileUrl)) })),
+      files.map((file) => ({
+        fileName: file.fileName,
+        quantity: file.quantity,
+        openStream: async () => (await openFile(file.fileUrl)).stream,
+      })),
     );
   }
 }

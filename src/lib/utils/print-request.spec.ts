@@ -3,6 +3,7 @@ import {
   BYTES_PER_MB,
   MAX_PRINT_REQUEST_FILES,
   PRINT_SUBMISSION_PROBLEM,
+  numberedFileName,
   parseFileExtensions,
   printSubmissionProblem,
 } from './print-request';
@@ -16,6 +17,18 @@ function upload(filename: string, size = 1) {
 describe('parseFileExtensions', () => {
   it('normalizes a comma separated list', () => {
     expect(parseFileExtensions(' .STL, 3mf ,, .step')).toEqual(['stl', '3mf', 'step']);
+  });
+});
+
+describe('numberedFileName', () => {
+  it('numbers the file before its extension', () => {
+    expect(numberedFileName('arm.stl', 2)).toBe('arm_2.stl');
+    expect(numberedFileName('plate.3MF', 3)).toBe('plate_3.3MF');
+  });
+
+  it('appends the number when there is no extension', () => {
+    expect(numberedFileName('arm', 1)).toBe('arm_1');
+    expect(numberedFileName('.stl', 2)).toBe('.stl_2');
   });
 });
 
