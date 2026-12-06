@@ -37,11 +37,12 @@ export function fileExtension(filename: string) {
   return dot === -1 ? '' : filename.slice(dot + 1).toLowerCase();
 }
 
-/** Numbers the file before its extension so slicers still recognize the model type. */
-export function numberedFileName(filename: string, copy: number) {
+/** Numbers each copy before the extension so slicers still recognize the model type. */
+export function copyFileNames(filename: string, quantity: number) {
   const dot = filename.lastIndexOf('.');
-  if (dot < 0) return `${filename}_${copy}`;
-  return `${filename.slice(0, dot)}_${copy}${filename.slice(dot)}`;
+  const name = filename.slice(0, dot);
+  const extension = filename.slice(dot);
+  return Array.from({ length: quantity }, (_, index) => `${name}_${index + 1}${extension}`);
 }
 
 function filenameKey(filename: string) {

@@ -3,7 +3,7 @@ import {
   BYTES_PER_MB,
   MAX_PRINT_REQUEST_FILES,
   PRINT_SUBMISSION_PROBLEM,
-  numberedFileName,
+  copyFileNames,
   parseFileExtensions,
   printSubmissionProblem,
 } from './print-request';
@@ -20,14 +20,10 @@ describe('parseFileExtensions', () => {
   });
 });
 
-describe('numberedFileName', () => {
-  it('numbers the file before its extension', () => {
-    expect(numberedFileName('arm.stl', 2)).toBe('arm_2.stl');
-    expect(numberedFileName('plate.3MF', 3)).toBe('plate_3.3MF');
-  });
-
-  it('appends the number when there is no extension', () => {
-    expect(numberedFileName('arm', 1)).toBe('arm_1');
+describe('copyFileNames', () => {
+  it('numbers each copy before its extension', () => {
+    expect(copyFileNames('arm.stl', 2)).toEqual(['arm_1.stl', 'arm_2.stl']);
+    expect(copyFileNames('base.plate.3MF', 1)).toEqual(['base.plate_1.3MF']);
   });
 });
 
