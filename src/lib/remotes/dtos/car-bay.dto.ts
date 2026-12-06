@@ -34,8 +34,6 @@ export type BookCarBayDto = v.InferOutput<typeof bookCarBayDto>;
 
 export const staffBookCarBayDto = v.object({
   request: carBayRequestDto,
-  ...customerFields,
-  isMember: v.boolean(),
 });
 
 export type StaffBookCarBayDto = v.InferOutput<typeof staffBookCarBayDto>;

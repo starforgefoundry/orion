@@ -29,6 +29,25 @@ export const CAR_BAY_STATUS = {
   NO_SHOW: 'no_show',
 } as const;
 
+/** Members and non-members pay their own rate. Staff bookings are free, overruns included. */
+export const CAR_BAY_CUSTOMER_TYPE = {
+  MEMBER: 'member',
+  NON_MEMBER: 'non_member',
+  STAFF: 'staff',
+} as const;
+
+export type CarBayCustomerType = EnumValue<typeof CAR_BAY_CUSTOMER_TYPE>;
+
+export const CAR_BAY_CUSTOMER_TYPE_NAMES: Record<CarBayCustomerType, string> = {
+  [CAR_BAY_CUSTOMER_TYPE.MEMBER]: 'Member',
+  [CAR_BAY_CUSTOMER_TYPE.NON_MEMBER]: 'Non-Member',
+  [CAR_BAY_CUSTOMER_TYPE.STAFF]: 'Staff',
+};
+
+export function customerTypeFor(isMember: boolean): CarBayCustomerType {
+  return isMember ? CAR_BAY_CUSTOMER_TYPE.MEMBER : CAR_BAY_CUSTOMER_TYPE.NON_MEMBER;
+}
+
 /** Customers can only book within the booking horizon; staff can book any date. */
 export const CAR_BAY_BOOKER = {
   CUSTOMER: { enforceHorizon: true },

@@ -11,7 +11,7 @@ import type {
   StaffCancelCarBayBookingDto,
   StaffCloseCarBayDto,
 } from '$lib/remotes/dtos/car-bay.dto';
-import type { CarBayBooking, CarBayClosure, Payment } from '$lib/server/db/schema';
+import type { CarBayBooking, CarBayClosure, Payment, User } from '$lib/server/db/schema';
 import type { CarBayBookingWithPayment } from '$lib/server/repositories/car-bay.repository';
 import { BaseService } from '$lib/server/services/base.service';
 import { SENDERS } from '$lib/server/utils/email-templates/senders';
@@ -30,6 +30,7 @@ import {
 } from '$lib/utils/billing';
 import {
   CAR_BAY_BOOKER,
+  CAR_BAY_CUSTOMER_TYPE,
   CAR_BAY_STATUS,
   CAR_BAY_TIER,
   CAR_BAY_TIER_NAMES,
@@ -37,6 +38,7 @@ import {
   CarBayRules,
   CarBaySlotTakenError,
   bookingLineItems,
+  customerTypeFor,
   formatPeriod,
   overrunLineItems,
   type CarBayBooker,
@@ -49,6 +51,9 @@ import { DateTime, Duration } from 'luxon';
 
 const CLOSED_MESSAGE = 'The bay is closed at that time. Please pick another time.';
 const BOOKINGS_CLOSED_MESSAGE = 'The car bay is not taking bookings right now.';
+const STAFF_OVERRUN_MESSAGE = 'Staff bookings have no overrun charges';
+
+type StaffBooker = Pick<User, 'name' | 'email'>;
 
 function toView(booking: CarBayBooking, payment: Payment | null): CarBayBookingView {
   const { startAt, endAt, blockedUntil, createdDate, reminderSentDate, ...rest } = booking;
@@ -256,7 +261,7 @@ export class CarBayService extends BaseService {
             endAt: period.endAt,
             blockedUntil: rules.blockedUntil(period.endAt),
             ...(await this.memberRepository.customerColumns(dto)),
-            isMember,
+            customerType: customerTypeFor(isMember),
             paymentId: authorized.id,
           }),
         cancel: (booking) =>
@@ -271,12 +276,13 @@ export class CarBayService extends BaseService {
     return toView(booking, payment);
   }
 
-  async staffBook(dto: StaffBookCarBayDto, staffEmail: string, now: DateTime = DateTime.now()) {
+  /** Books the bay for the signed-in staff member. Customers book and pay through the portal. */
+  async staffBook(dto: StaffBookCarBayDto, staff: StaffBooker, now: DateTime = DateTime.now()) {
     const rules = await this.rules();
     const period = await this.validateRequest(
       rules,
       dto.request,
-      dto.customerEmail,
+      staff.email,
       now,
       CAR_BAY_BOOKER.STAFF,
     );
@@ -287,9 +293,13 @@ export class CarBayService extends BaseService {
       startAt: period.startAt,
       endAt: period.endAt,
       blockedUntil: rules.blockedUntil(period.endAt),
-      ...(await this.memberRepository.customerColumns(dto)),
-      isMember: dto.isMember,
-      createdByEmail: staffEmail,
+      ...(await this.memberRepository.customerColumns({
+        customerName: staff.name,
+        customerEmail: staff.email,
+        customerPhone: '',
+      })),
+      customerType: CAR_BAY_CUSTOMER_TYPE.STAFF,
+      createdByEmail: staff.email,
     });
 
     runInBackground(
@@ -338,14 +348,18 @@ export class CarBayService extends BaseService {
 
   async sendOverrunInvoice(dto: SendCarBayOverrunInvoiceDto) {
     const booking = this.requireConfirmed(await this.carBayRepository.getById(dto.bookingId));
+    if (booking.customerType === CAR_BAY_CUSTOMER_TYPE.STAFF) {
+      throw new CarBayRuleError(STAFF_OVERRUN_MESSAGE);
+    }
 
     const rates = await this.settingsRepository.getSetting('carBayRates');
     const bookingEndDate = booking.endAt.toISODate()!;
+    const isMember = booking.customerType === CAR_BAY_CUSTOMER_TYPE.MEMBER;
     const payment = await this.paymentRepository.save({
       type: PAYMENT_TYPE.CAR_BAY_OVERRUN,
       status: PAYMENT_STATUS.PENDING,
       customer: { name: booking.customerName, email: booking.customerEmail },
-      bill: buildBill(overrunLineItems(dto.overrun, bookingEndDate, rates, booking.isMember)),
+      bill: buildBill(overrunLineItems(dto.overrun, bookingEndDate, rates, isMember)),
     });
     await this.carBayRepository.createOverrun(booking.id, payment.id);
 

@@ -2,6 +2,7 @@ import type { CarBayBooking, Payment } from '$lib/server/db/schema';
 import type { CarBayBookingWithPayment } from '$lib/server/repositories/car-bay.repository';
 import { PAYMENT_STATUS, PAYMENT_TYPE } from '$lib/utils/billing';
 import {
+  CAR_BAY_CUSTOMER_TYPE,
   CarBayRuleError,
   CarBaySlotTakenError,
   DEFAULT_CAR_BAY_POLICY,
@@ -30,12 +31,12 @@ import { CarBayService } from './car-bay.service';
 const MONDAY = '2026-10-12';
 const NOW = DateTime.fromISO(`${MONDAY}T09:00`, { zone: SPACE_ZONE });
 const STAFF_EMAIL = 'staff@starforgefoundry.com';
+const STAFF = { name: 'Staff Member', email: STAFF_EMAIL };
 
 const CUSTOMER = {
   customerName: 'Jane Doe',
   customerEmail: 'jane@example.com',
   customerPhone: '555-0100',
-  isMember: true,
 };
 
 const CUSTOMER_MEMBER = factory.member({ name: 'Jane Doe', email: 'jane@example.com' });
@@ -175,14 +176,17 @@ describe(CarBayService.name, () => {
     it('ignores a member claim the customer sends themselves', async () => {
       mocks.memberRepository.hasMembership.mockResolvedValue(false);
 
-      const booking = await sut.book({ ...dto, isMember: true } as typeof dto, NOW);
+      const booking = await sut.book(
+        { ...dto, customerType: CAR_BAY_CUSTOMER_TYPE.MEMBER } as typeof dto,
+        NOW,
+      );
 
       expect(mocks.memberRepository.hasMembership).toHaveBeenCalledWith(
         'jane@example.com',
         expect.anything(),
       );
       expect(mocks.carBayRepository.create).toHaveBeenCalledWith(
-        expect.objectContaining({ isMember: false }),
+        expect.objectContaining({ customerType: CAR_BAY_CUSTOMER_TYPE.NON_MEMBER }),
       );
       expect(booking.amountPaid).toBe(1800);
     });
@@ -290,29 +294,32 @@ describe(CarBayService.name, () => {
       stubCreateBooking();
     });
 
-    it('books for free without charging Square', async () => {
-      await sut.staffBook({ request: QUICK_JOB, ...CUSTOMER }, STAFF_EMAIL, NOW);
+    it('books staff in their own name for free', async () => {
+      const booking = await sut.staffBook({ request: QUICK_JOB }, STAFF, NOW);
 
       expect(authorizePayment).not.toHaveBeenCalled();
+      expect(mocks.paymentRepository.save).not.toHaveBeenCalled();
       expect(mocks.carBayRepository.create).toHaveBeenCalledWith(
-        expect.objectContaining({ createdByEmail: STAFF_EMAIL }),
+        expect.objectContaining({
+          customerType: CAR_BAY_CUSTOMER_TYPE.STAFF,
+          customerName: STAFF.name,
+          customerEmail: STAFF_EMAIL,
+          createdByEmail: STAFF_EMAIL,
+        }),
       );
+      expect(booking.amountPaid).toBe(0);
     });
 
     it('books while staff have stopped taking public bookings', async () => {
       stubCarBaySettings(DEFAULT_CAR_BAY_POLICY, false);
 
-      await expect(
-        sut.staffBook({ request: QUICK_JOB, ...CUSTOMER }, STAFF_EMAIL, NOW),
-      ).resolves.toBeDefined();
+      await expect(sut.staffBook({ request: QUICK_JOB }, STAFF, NOW)).resolves.toBeDefined();
     });
 
     it('ignores the public booking horizon', async () => {
       const request = { ...QUICK_JOB, date: '2026-12-01' };
 
-      await expect(
-        sut.staffBook({ request, ...CUSTOMER }, STAFF_EMAIL, NOW),
-      ).resolves.toBeDefined();
+      await expect(sut.staffBook({ request }, STAFF, NOW)).resolves.toBeDefined();
     });
 
     it('rejects a booking while the bay is closed', async () => {
@@ -320,9 +327,7 @@ describe(CarBayService.name, () => {
         factory.carBayClosure({ startAt: at(`${MONDAY}T16:00`), endAt: at(`${MONDAY}T21:00`) }),
       ]);
 
-      await expect(
-        sut.staffBook({ request: QUICK_JOB, ...CUSTOMER }, STAFF_EMAIL, NOW),
-      ).rejects.toThrow('closed');
+      await expect(sut.staffBook({ request: QUICK_JOB }, STAFF, NOW)).rejects.toThrow('closed');
       expect(mocks.carBayRepository.create).not.toHaveBeenCalled();
     });
   });
@@ -447,7 +452,9 @@ describe(CarBayService.name, () => {
     });
 
     it('asks the customer to pay at the booking membership rate', async () => {
-      mocks.carBayRepository.getById.mockResolvedValue(storedBooking({ isMember: false }));
+      mocks.carBayRepository.getById.mockResolvedValue(
+        storedBooking({ customerType: CAR_BAY_CUSTOMER_TYPE.NON_MEMBER }),
+      );
 
       const payment = await sut.sendOverrunInvoice({
         bookingId: 'booking-1',
@@ -473,6 +480,17 @@ describe(CarBayService.name, () => {
           paymentUrl: `https://orion.example.com/pay/${payment.id}`,
         }),
       );
+    });
+
+    it('refuses to bill a staff booking', async () => {
+      mocks.carBayRepository.getById.mockResolvedValue(
+        storedBooking({ customerType: CAR_BAY_CUSTOMER_TYPE.STAFF }),
+      );
+
+      await expect(
+        sut.sendOverrunInvoice({ bookingId: 'booking-1', overrun: { kind: 'hourly', hours: 2 } }),
+      ).rejects.toThrow(CarBayRuleError);
+      expect(mocks.paymentRepository.save).not.toHaveBeenCalled();
     });
 
     it('bills overnight stays and the days after the booking', async () => {

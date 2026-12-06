@@ -12,7 +12,7 @@ export function carBayBooking(overrides: Partial<CarBayBooking> = {}): CarBayBoo
     startAt,
     endAt,
     blockedUntil: endAt,
-    isMember: true,
+    customerType: 'member',
     customerName: 'Test Customer',
     customerEmail: 'customer@example.com',
     customerPhone: '555-0100',

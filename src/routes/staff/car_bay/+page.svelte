@@ -7,8 +7,10 @@
   import { CAR_BAY_TIER_NAMES } from '$lib/utils/car-bay';
   import ChevronLeftIcon from '@lucide/svelte/icons/chevron-left';
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
+  import BanIcon from '@lucide/svelte/icons/ban';
   import PlusIcon from '@lucide/svelte/icons/plus';
   import { StaffBaySchedule } from './staff-bay-schedule.svelte';
+  import { SLOT_ACTION } from './staff-entry.svelte';
 
   const schedule = new StaffBaySchedule();
 </script>
@@ -17,9 +19,13 @@
 
 <PageHeader title="Car Bay" formHref="/car_bay">
   {#snippet actions()}
-    <Button onclick={() => schedule.openFirstAvailable()}>
+    <Button variant="outline" onclick={() => schedule.openToday(SLOT_ACTION.CLOSE)}>
+      <BanIcon />
+      Close Bay
+    </Button>
+    <Button onclick={() => schedule.openToday(SLOT_ACTION.BOOK)}>
       <PlusIcon />
-      New Booking
+      Staff Booking
     </Button>
   {/snippet}
 </PageHeader>
@@ -49,7 +55,7 @@
           closures={schedule.closures}
           isSlotOpen={(date, hour) => schedule.isSlotOpen(date, hour)}
           showDetails
-          onSlotClick={(date, hour) => schedule.openNewBooking(date, hour)}
+          onSlotClick={(date, hour) => schedule.chooseSlotAction(date, hour)}
           onClosureClick={(closure) => schedule.reopen(closure)}
           onBookingClick={(booking) => schedule.openBooking(booking.id)}
         >

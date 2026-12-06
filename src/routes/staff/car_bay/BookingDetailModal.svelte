@@ -33,6 +33,8 @@
   import { modalManager } from '$lib/frontend/modal-manager.svelte';
   import { getCarBayBookingDetail, markCarBayNoShow } from '$lib/remotes/endpoints/car-bay.remote';
   import {
+    CAR_BAY_CUSTOMER_TYPE,
+    CAR_BAY_CUSTOMER_TYPE_NAMES,
     CAR_BAY_STATUS,
     CAR_BAY_TIER_NAMES,
     formatDollars,
@@ -58,6 +60,7 @@
   const detailQuery = $derived(getCarBayBookingDetail(bookingId));
   const detail = $derived(detailQuery.current);
   const isPaid = $derived((detail?.amountPaid ?? 0) > 0);
+  const isStaffBooking = $derived(detail?.customerType === CAR_BAY_CUSTOMER_TYPE.STAFF);
 
   let busy = $state(false);
 
@@ -101,7 +104,7 @@
     if (!detail) return;
     modalManager.show(OverrunInvoiceModal, {
       bookingId,
-      isMember: detail.isMember,
+      isMember: detail.customerType === CAR_BAY_CUSTOMER_TYPE.MEMBER,
       bookingEndDate: toPeriod(detail).endAt.toISODate()!,
     });
   }
@@ -110,10 +113,12 @@
 {#snippet actionsFooter()}
   <div class="flex w-full flex-wrap justify-end gap-2">
     {#if detail?.status === CAR_BAY_STATUS.CONFIRMED}
-      <Button variant="outline" onclick={sendInvoice} disabled={busy}>
-        <ReceiptIcon />
-        Send Overrun Invoice
-      </Button>
+      {#if !isStaffBooking}
+        <Button variant="outline" onclick={sendInvoice} disabled={busy}>
+          <ReceiptIcon />
+          Send Overrun Invoice
+        </Button>
+      {/if}
       <Button variant="outline" onclick={markNoShow} disabled={busy}>
         <UserXIcon />
         No-show
@@ -146,9 +151,11 @@
               <InfoRow label="Status">
                 <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
               </InfoRow>
-              <InfoRow label="Rate">{detail.isMember ? 'Member' : 'Non-member'}</InfoRow>
+              <InfoRow label="Customer type">
+                {CAR_BAY_CUSTOMER_TYPE_NAMES[detail.customerType]}
+              </InfoRow>
               <InfoRow label="Paid">
-                {isPaid ? formatDollars(detail.amountPaid) : 'Staff booking (free)'}
+                {isPaid ? formatDollars(detail.amountPaid) : 'Free'}
               </InfoRow>
               {#if isPaid && detail.status === CAR_BAY_STATUS.CONFIRMED}
                 <InfoRow label="Refund policy">

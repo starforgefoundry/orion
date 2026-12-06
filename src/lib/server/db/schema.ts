@@ -28,7 +28,7 @@ import {
   type BillingLineItem,
 } from '../../utils/billing';
 import type { EmailTemplateKey } from '../../utils/email-templates';
-import { CAR_BAY_STATUS, CAR_BAY_TIER } from '../../utils/car-bay';
+import { CAR_BAY_CUSTOMER_TYPE, CAR_BAY_STATUS, CAR_BAY_TIER } from '../../utils/car-bay';
 import { CLASS_BOOKING_STATUS, CLASS_INSTANCE_STATUS } from '../../utils/classes';
 import { PRINT_REQUEST_STATUS } from '../../utils/print-request';
 import {
@@ -589,7 +589,7 @@ export const carBayBooking = pgTable(
     startAt: luxonTimestamp('start_at').notNull(),
     endAt: luxonTimestamp('end_at').notNull(),
     blockedUntil: luxonTimestamp('blocked_until').notNull(),
-    isMember: boolean('is_member').notNull(),
+    customerType: text('customer_type', { enum: enumValues(CAR_BAY_CUSTOMER_TYPE) }).notNull(),
     customerName: text('customer_name').notNull(),
     customerEmail: text('customer_email').notNull(),
     customerPhone: text('customer_phone').notNull(),
