@@ -19,6 +19,20 @@ export interface GoogleCalendarEventInput {
   timeZone: string;
 }
 
+const HTTP_NOT_FOUND = 404;
+const EVENT_STATUS_CONFIRMED = 'confirmed';
+
+type EventTime = { dateTime: string; timeZone: string } | { date: string };
+
+export type GoogleEventBody = {
+  summary: string;
+  description?: string;
+  start: EventTime;
+  end: EventTime;
+  /** RRULE and EXDATE lines for an event that repeats. */
+  recurrence?: string[];
+};
+
 interface TokenCache {
   token: string;
   expiresAt: DateTime;
@@ -93,14 +107,10 @@ export class GoogleCalendarRepository extends BaseRepository {
     return res;
   }
 
-  async createCalendar(teacherName: string, teacherEmail: string): Promise<string> {
+  async createCalendar(summary: string, description: string): Promise<string> {
     const res = await this.apiRequest('/calendars', {
       method: 'POST',
-      body: JSON.stringify({
-        summary: `${teacherName} - Starforge Class Bookings`,
-        description: `Auto-synced class bookings for ${teacherName} (${teacherEmail}).`,
-        timeZone: 'America/Chicago',
-      }),
+      body: JSON.stringify({ summary, description, timeZone: 'America/Chicago' }),
     });
 
     if (!res.ok) {
@@ -128,6 +138,41 @@ export class GoogleCalendarRepository extends BaseRepository {
     if (!res.ok && res.status !== 409) {
       const text = await res.text();
       throw new Error(`Failed to publish calendar (${res.status}): ${text}`);
+    }
+  }
+
+  async renameCalendar(calendarId: string, summary: string): Promise<void> {
+    const res = await this.apiRequest(`/calendars/${encodeURIComponent(calendarId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ summary }),
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`Failed to rename calendar (${res.status}): ${text}`);
+    }
+  }
+
+  /**
+   * Writes the event with an id that Orion chooses, so Orion never stores Google's ids. An update
+   * also restores an event deleted before, because Google keeps deleted events as canceled.
+   */
+  async putEvent(calendarId: string, eventId: string, event: GoogleEventBody): Promise<void> {
+    const path = `/calendars/${encodeURIComponent(calendarId)}/events`;
+    const body = JSON.stringify({ ...event, status: EVENT_STATUS_CONFIRMED });
+    const updated = await this.apiRequest(`${path}/${encodeURIComponent(eventId)}`, {
+      method: 'PUT',
+      body,
+    });
+    if (updated.ok) return;
+    if (updated.status !== HTTP_NOT_FOUND) {
+      throw new Error(`Failed to update event (${updated.status}): ${await updated.text()}`);
+    }
+    const created = await this.apiRequest(path, {
+      method: 'POST',
+      body: JSON.stringify({ ...event, id: eventId }),
+    });
+    if (!created.ok) {
+      throw new Error(`Failed to create event (${created.status}): ${await created.text()}`);
     }
   }
 

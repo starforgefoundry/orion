@@ -20,7 +20,7 @@ const FULL_DAY_SLOT_DAYS = 1;
 export class TierSchedule extends CarBayOffer {
   #schedule = getCarBaySchedule();
 
-  readonly rules = $derived(this.policy && new CarBayRules(this.policy));
+  readonly rules = $derived(this.policy && this.hours && new CarBayRules(this.policy, this.hours));
   readonly details = $derived(this.policy && tierDetails(this.policy)[this.tier]);
   readonly blocks = $derived(
     this.schedule && this.rules ? this.rules.scheduleBlocks(this.schedule) : [],

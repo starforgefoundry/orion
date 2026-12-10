@@ -13,6 +13,10 @@ export class UserRepository extends BaseRepository {
     return user;
   }
 
+  async setColor(email: string, color: string | null) {
+    await this.db.update(schema.user).set({ color }).where(eq(schema.user.email, email));
+  }
+
   async setGoogleCalendarId(email: string, calendarId: string) {
     await this.db
       .update(schema.user)

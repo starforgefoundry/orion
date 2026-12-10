@@ -16,6 +16,7 @@
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
   import ConciergeBellIcon from '@lucide/svelte/icons/concierge-bell';
   import CarIcon from '@lucide/svelte/icons/car';
+  import ClockIcon from '@lucide/svelte/icons/clock';
   import IdCardIcon from '@lucide/svelte/icons/id-card';
   import PrinterIcon from '@lucide/svelte/icons/printer-3d';
   import SettingsIcon from '@lucide/svelte/icons/settings';
@@ -23,6 +24,14 @@
   const SETTINGS_HREF = '/staff/settings';
 
   const NAV_AREAS: NavArea[] = [
+    {
+      title: 'Space',
+      icon: ClockIcon,
+      pages: [
+        { href: '/staff/hours', title: 'Hours' },
+        { href: '/staff/shifts', title: 'Staff Shifts' },
+      ],
+    },
     {
       title: '3D Prints',
       icon: PrinterIcon,

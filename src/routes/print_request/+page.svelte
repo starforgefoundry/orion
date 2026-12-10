@@ -71,7 +71,7 @@
   {/if}
 
   {#if !printRequestSettings.isOpen}
-    <RequestsClosed />
+    <RequestsClosed reason={printRequestSettings.closedReason} />
   {:else}
     <StepProgress steps={STEP_LIST} current={manager.step} />
 

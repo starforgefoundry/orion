@@ -1,6 +1,9 @@
 import type { PublicPrintRequestFormDto } from '$lib/remotes/dtos/settings.dto';
 import type { SettingsMap } from '$lib/server/repositories/settings.repository';
 import { BaseService } from '$lib/server/services/base.service';
+import { closureMessage, HOURS_AREA } from '$lib/utils/hours';
+import { spaceDate } from '$lib/utils/space';
+import { DateTime } from 'luxon';
 import type { CatalogObject } from 'square';
 
 const CATALOG_DISCOUNT = 'DISCOUNT';
@@ -14,14 +17,16 @@ type LegacyPrintSquareSettings = {
 
 export class SettingsService extends BaseService {
   async getPublicPrintRequestForm(): Promise<PublicPrintRequestFormDto> {
-    const [settings, materials, typeOrder] = await Promise.all([
+    const [settings, materials, typeOrder, closure] = await Promise.all([
       this.settingsRepository.getSetting('printRequest'),
       this.printMaterialsRepository.getAvailable(),
       this.settingsRepository.getSetting('printMaterialTypeOrder'),
+      this.hoursRepository.getAreaClosure(HOURS_AREA.PRINT_REQUESTS, spaceDate(DateTime.now())),
     ]);
 
     return {
-      isOpen: settings.isOpen,
+      isOpen: settings.isOpen && !closure,
+      closedReason: closure ? closureMessage(closure) : '',
       announcement: settings.announcement,
       announcementUntil: settings.announcementUntil,
       maxUploadMB: settings.maxUploadMB,

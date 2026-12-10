@@ -141,6 +141,25 @@ describe(ClassService.name, () => {
       expect(createdInstances[0].recurrenceGroupId).toBe(createdInstances[1].recurrenceGroupId);
     });
 
+    it('skips dates that holiday hours close to classes', async () => {
+      mocks.classRepository.createInstances.mockResolvedValue([]);
+      mocks.hoursRepository.getExceptionsInRange.mockResolvedValue([factory.hoursException()]);
+
+      await sut.generateInstances({
+        classId: 'cat-1',
+        teacherEmail: 'teacher@test.com',
+        dayOfWeek: MONDAY,
+        startTime: '10:00',
+        durationMinutes: 60,
+        seats: 10,
+        startDate: '2099-01-05',
+        endDate: '2099-01-19',
+      });
+
+      const created = mocks.classRepository.createInstances.mock.calls[0][0];
+      expect(created.map((instance) => instance.date)).toEqual(['2099-01-05', '2099-01-19']);
+    });
+
     it('should handle no matching days in range', async () => {
       mocks.classRepository.createInstances.mockResolvedValue([]);
 
@@ -307,6 +326,20 @@ describe(ClassService.name, () => {
       expect(instance).toMatchObject({ id: 'a', teacher, confirmedCount: 4 });
       expect(instance).not.toHaveProperty('teacherEmail');
       expect(instance).not.toHaveProperty('googleEventId');
+    });
+
+    it('leaves out sessions on days that holiday hours close to classes', async () => {
+      const teacher = { name: 'Teacher', picture: 'pic.jpg' };
+      mocks.classRepository.getScheduledInstances.mockResolvedValue([
+        { ...factory.classInstance({ id: 'open', date: '2099-01-05' }), teacher },
+        { ...factory.classInstance({ id: 'closed', date: '2099-01-12' }), teacher },
+      ]);
+      mocks.hoursRepository.getExceptionsFrom.mockResolvedValue([factory.hoursException()]);
+      mocks.classRepository.getConfirmedSeatCounts.mockResolvedValue(new Map());
+
+      const instances = await sut.getInstancesForCatalog('cat-1');
+
+      expect(instances.map((instance) => instance.id)).toEqual(['open']);
     });
   });
 

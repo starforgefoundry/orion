@@ -30,6 +30,7 @@ import {
 import type { EmailTemplateKey } from '../../utils/email-templates';
 import { CAR_BAY_CUSTOMER_TYPE, CAR_BAY_STATUS, CAR_BAY_TIER } from '../../utils/car-bay';
 import { CLASS_BOOKING_STATUS, CLASS_INSTANCE_STATUS } from '../../utils/classes';
+import type { HoursArea, HoursPeriod } from '../../utils/hours';
 import { PRINT_REQUEST_STATUS } from '../../utils/print-request';
 import {
   SERVICE_PRICING,
@@ -50,6 +51,8 @@ export const user = pgTable('user', {
   name: text('name').notNull(),
   picture: text('picture').notNull(),
   googleCalendarId: text('google_calendar_id'),
+  // A CSS color for this person's shifts.
+  color: text('color'),
 });
 
 export type User = InferSelectModel<typeof user>;
@@ -650,11 +653,107 @@ export const carBayClosure = pgTable(
     createdDate: luxonTimestamp('created_date')
       .notNull()
       .$defaultFn(() => DateTime.now()),
+    // Set when the closure comes from holiday hours, which own and remove it.
+    hoursExceptionId: text('hours_exception_id').references(() => hoursException.id, {
+      onDelete: 'cascade',
+    }),
   },
-  (table) => [index('car_bay_closure_start_idx').on(table.startAt)],
+  (table) => [
+    index('car_bay_closure_start_idx').on(table.startAt),
+    index('car_bay_closure_hours_exception_idx').on(table.hoursExceptionId),
+  ],
 );
 
 export type CarBayClosure = InferSelectModel<typeof carBayClosure>;
+
+export const hoursException = pgTable(
+  'hours_exception',
+  {
+    id: text('id')
+      .notNull()
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    name: text('name').notNull(),
+    startDate: text('start_date').notNull(), // YYYY-MM-DD in Central time
+    endDate: text('end_date').notNull(),
+    // Empty means closed all day.
+    periods: jsonb('periods').$type<HoursPeriod[]>().notNull().default([]),
+    closedAreas: jsonb('closed_areas').$type<HoursArea[]>().notNull().default([]),
+    createdByEmail: text('created_by_email').references(() => user.email),
+    createdDate: luxonTimestamp('created_date')
+      .notNull()
+      .$defaultFn(() => DateTime.now()),
+  },
+  (table) => [index('hours_exception_dates_idx').on(table.startDate, table.endDate)],
+);
+
+export type HoursExceptionRow = InferSelectModel<typeof hoursException>;
+
+export const semester = pgTable('semester', {
+  id: text('id')
+    .notNull()
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  name: text('name').notNull(),
+  startDate: text('start_date').notNull(),
+  endDate: text('end_date').notNull(),
+});
+
+export type Semester = InferSelectModel<typeof semester>;
+
+/** A shift that repeats each week from `fromDate` until `untilDate`. */
+export const weeklyShift = pgTable(
+  'weekly_shift',
+  {
+    id: text('id')
+      .notNull()
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    semesterId: text('semester_id')
+      .notNull()
+      .references(() => semester.id, { onDelete: 'cascade' }),
+    staffEmail: text('staff_email')
+      .notNull()
+      .references(() => user.email),
+    weekday: integer('weekday').notNull(), // 1 is Monday, as in Luxon
+    startTime: text('start_time').notNull(), // HH:mm
+    endTime: text('end_time').notNull(),
+    fromDate: text('from_date').notNull(),
+    untilDate: text('until_date').notNull(),
+  },
+  (table) => [index('weekly_shift_semester_idx').on(table.semesterId)],
+);
+
+export type WeeklyShift = InferSelectModel<typeof weeklyShift>;
+
+/** A change to one date: a swap, a day off or an extra shift. */
+export const shiftChange = pgTable(
+  'shift_change',
+  {
+    id: text('id')
+      .notNull()
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    date: text('date').notNull(),
+    weeklyShiftId: text('weekly_shift_id').references(() => weeklyShift.id, {
+      onDelete: 'cascade',
+    }),
+    staffEmail: text('staff_email')
+      .notNull()
+      .references(() => user.email),
+    startTime: text('start_time').notNull(),
+    endTime: text('end_time').notNull(),
+    isRemoved: boolean('is_removed').notNull().default(false),
+  },
+  (table) => [
+    index('shift_change_date_idx').on(table.date),
+    uniqueIndex('shift_change_weekly_date_idx')
+      .on(table.weeklyShiftId, table.date)
+      .where(sql`${table.weeklyShiftId} is not null`),
+  ],
+);
+
+export type ShiftChange = InferSelectModel<typeof shiftChange>;
 
 export const service = pgTable('service', {
   id: text('id')
@@ -732,4 +831,8 @@ export const schema = {
   carBayBooking,
   carBayOverrun,
   carBayClosure,
+  hoursException,
+  semester,
+  weeklyShift,
+  shiftChange,
 };

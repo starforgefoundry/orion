@@ -1,27 +1,12 @@
 <script lang="ts" module>
   import { CENTS_PER_DOLLAR } from '$lib/utils/billing';
-  import {
-    formatHour,
-    type CarBayPolicy,
-    type CarBayRates,
-    type PricePair,
-  } from '$lib/utils/car-bay';
+  import { type CarBayPolicy, type CarBayRates, type PricePair } from '$lib/utils/car-bay';
 
   type PairKey = {
     [K in keyof CarBayRates]: CarBayRates[K] extends PricePair ? K : never;
   }[keyof CarBayRates];
 
-  type HourKey = 'weekdayOpenHour' | 'weekendOpenHour' | 'weekdayCloseHour' | 'weekendCloseHour';
-  type CountKey = Exclude<keyof CarBayPolicy, HourKey>;
-
-  type CountField = { key: CountKey; label: string; unit: string; description?: string };
-
-  const HOURS_IN_DAY = 24;
-
-  const HOUR_ROWS: { label: string; open: HourKey; close: HourKey }[] = [
-    { label: 'Weekdays', open: 'weekdayOpenHour', close: 'weekdayCloseHour' },
-    { label: 'Weekends', open: 'weekendOpenHour', close: 'weekendCloseHour' },
-  ];
+  type CountField = { key: keyof CarBayPolicy; label: string; unit: string; description?: string };
 
   const LENGTH_FIELDS: CountField[] = [
     { key: 'quickJobMinutes', label: 'Quick Job length', unit: 'minutes' },
@@ -54,17 +39,11 @@
       description: 'Per night, past closing and between multi-day Full Day bookings',
     },
   ];
-
-  const HOUR_OPTIONS = Array.from({ length: HOURS_IN_DAY }, (_, hour) => ({
-    value: hour.toString(),
-    label: formatHour(hour),
-  }));
 </script>
 
 <script lang="ts">
   import * as Table from '$lib/components/ui/table';
   import FormField from '$lib/frontend/components/form/FormField.svelte';
-  import OptionSelect from '$lib/frontend/components/form/OptionSelect.svelte';
   import PriceInput from '$lib/frontend/components/form/PriceInput.svelte';
   import TextInput from '$lib/frontend/components/form/TextInput.svelte';
   import { Switch } from '$lib/components/ui/switch';
@@ -136,33 +115,10 @@
 
   <section class="flex flex-col gap-4">
     <h3 class="text-sm font-semibold">Open hours</h3>
-    <div class="overflow-x-auto rounded-lg border">
-      <Table.Root class="min-w-[24rem]">
-        <Table.Header>
-          <Table.Row class="bg-muted/50">
-            <Table.Head></Table.Head>
-            <Table.Head class="w-40">Opens</Table.Head>
-            <Table.Head class="w-40">Closes</Table.Head>
-          </Table.Row>
-        </Table.Header>
-        <Table.Body>
-          {#each HOUR_ROWS as row (row.label)}
-            <Table.Row>
-              <Table.Cell class="font-medium">{row.label}</Table.Cell>
-              {#each [row.open, row.close] as key (key)}
-                <Table.Cell>
-                  <OptionSelect
-                    options={HOUR_OPTIONS}
-                    value={draftPolicy[key].toString()}
-                    onValueChange={(value) => (draftPolicy[key] = Number(value))}
-                  />
-                </Table.Cell>
-              {/each}
-            </Table.Row>
-          {/each}
-        </Table.Body>
-      </Table.Root>
-    </div>
+    <p class="text-sm text-muted-foreground">
+      The car bay is open during the space hours. Change them on the
+      <a href="/staff/hours" class="underline">Hours</a> page.
+    </p>
   </section>
 
   <section class="flex flex-col gap-4">

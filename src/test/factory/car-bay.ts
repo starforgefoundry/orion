@@ -34,6 +34,7 @@ export function carBayClosure(overrides: Partial<CarBayClosure> = {}): CarBayClo
     startAt,
     endAt: startAt.endOf('day'),
     reason: null,
+    hoursExceptionId: null,
     createdByEmail: null,
     createdDate: DateTime.now(),
     ...overrides,

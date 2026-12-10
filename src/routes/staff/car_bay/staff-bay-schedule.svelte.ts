@@ -5,6 +5,7 @@ import { modalManager } from '$lib/frontend/modal-manager.svelte';
 import { DAYS_IN_WEEK } from '$lib/frontend/month-grid';
 import { getCarBayStaffSchedule, reopenCarBay } from '$lib/remotes/endpoints/car-bay.remote';
 import { getCarBayPolicy } from '$lib/remotes/endpoints/settings.remote';
+import { getSpaceHours } from '$lib/remotes/endpoints/hours.remote';
 import { SPACE_ZONE } from '$lib/utils/space';
 import {
   CAR_BAY_STATUS,
@@ -33,7 +34,12 @@ export class StaffBaySchedule {
   readonly schedule = $derived(
     getCarBayStaffSchedule({ from: this.days[0], to: this.days.at(-1)! }),
   );
-  readonly rules = $derived(this.policy.current && new CarBayRules(this.policy.current));
+  readonly hours = getSpaceHours();
+  readonly rules = $derived(
+    this.policy.current &&
+      this.hours.current &&
+      new CarBayRules(this.policy.current, this.hours.current),
+  );
   readonly bookings = $derived(
     (this.schedule.current?.bookings ?? []).filter(
       (booking) => booking.status === CAR_BAY_STATUS.CONFIRMED,

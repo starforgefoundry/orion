@@ -51,7 +51,14 @@ const PUBLIC_REMOTES: Record<string, string[]> = {
     'respondToPrintRequestQuote',
     'payPrintRequest',
   ],
-  'service.remote.ts': ['getEnabledServices', 'getEnabledService', 'submitServiceRequestForm'],
+  // Public pages show the open hours and the holidays.
+  'hours.remote.ts': ['getSpaceHours'],
+  'service.remote.ts': [
+    'getEnabledServices',
+    'getEnabledService',
+    'getServicesClosedReason',
+    'submitServiceRequestForm',
+  ],
   'settings.remote.ts': [
     'getPublicPrintRequestForm',
     'getCarBayRates',

@@ -177,6 +177,35 @@ export class CarBayRepository extends BaseRepository {
     return closure ?? null;
   }
 
+  /** Closures that staff made by hand, not from holiday hours. */
+  async getManualClosuresInRange(from: DateTime, to: DateTime) {
+    return await this.db
+      .select()
+      .from(schema.carBayClosure)
+      .where(
+        and(
+          lt(schema.carBayClosure.startAt, to),
+          gt(schema.carBayClosure.endAt, from),
+          isNull(schema.carBayClosure.hoursExceptionId),
+        ),
+      )
+      .orderBy(asc(schema.carBayClosure.startAt));
+  }
+
+  /** Replaces the closures that holiday hours own. */
+  async replaceExceptionClosures(
+    hoursExceptionId: string,
+    closures: Omit<InferInsertModel<typeof schema.carBayClosure>, 'hoursExceptionId'>[],
+  ) {
+    await this.db
+      .delete(schema.carBayClosure)
+      .where(eq(schema.carBayClosure.hoursExceptionId, hoursExceptionId));
+    if (closures.length === 0) return;
+    await this.db
+      .insert(schema.carBayClosure)
+      .values(closures.map((closure) => ({ ...closure, hoursExceptionId })));
+  }
+
   async getClosuresInRange(from: DateTime, to: DateTime) {
     return await this.db
       .select()

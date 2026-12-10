@@ -1,4 +1,5 @@
 import { BaseRepository } from '$lib/server/repositories/base.repository';
+import type { HoursRepository } from '$lib/server/repositories/hours.repository';
 import type { SettingsMap, SettingsRepository } from '$lib/server/repositories/settings.repository';
 import {
   REPOSITORIES,
@@ -54,10 +55,18 @@ export function newServiceMocks(): ServiceMocks {
   return Object.fromEntries(entries) as ServiceMocks;
 }
 
+/** Many services check for holidays first. Tests run on regular days unless they say otherwise. */
+export function stubNoHolidays(hoursRepository: Mocked<HoursRepository>) {
+  hoursRepository.getAreaClosure.mockResolvedValue(undefined);
+  hoursRepository.getExceptionsInRange.mockResolvedValue([]);
+  hoursRepository.getExceptionsFrom.mockResolvedValue([]);
+}
+
 export function newTestService<T extends BaseService>(
   Service: new (repositories: Partial<ServiceRepositories>) => T,
 ) {
   const mocks = newServiceMocks();
+  stubNoHolidays(mocks.hoursRepository);
   const sut = new Service(mocks as unknown as ServiceRepositories);
   return { sut, mocks };
 }

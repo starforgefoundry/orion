@@ -154,6 +154,13 @@ describe(ServiceService.name, () => {
       );
     });
 
+    it('rejects a request while holiday hours close service requests', async () => {
+      mocks.hoursRepository.getAreaClosure.mockResolvedValue(factory.hoursException());
+
+      await expect(sut.submitRequest(dto())).rejects.toThrow('Closed for Winter Break');
+      expect(mocks.serviceRepository.createRequest).not.toHaveBeenCalled();
+    });
+
     it('rejects a disabled or missing service', async () => {
       mocks.serviceRepository.getById.mockResolvedValue(factory.service({ enabled: false }));
       await expect(sut.submitRequest(dto())).rejects.toBeInstanceOf(NotFoundError);

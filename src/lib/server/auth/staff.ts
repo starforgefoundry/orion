@@ -9,5 +9,5 @@ export function isStaffEmail(email: string | null | undefined): email is string 
 /** Skips Google sign-in during local development. Never active in production builds. */
 export function devLoginUser(isDev: boolean, email: string | undefined): User | undefined {
   if (!isDev || !email) return undefined;
-  return { email, name: 'Dev User', picture: '', googleCalendarId: null };
+  return { email, name: 'Dev User', picture: '', googleCalendarId: null, color: null };
 }

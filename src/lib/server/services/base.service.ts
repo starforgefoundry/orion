@@ -6,6 +6,7 @@ import { DayPassRepository } from '$lib/server/repositories/day-pass.repository'
 import { DiscordRepository } from '$lib/server/repositories/discord.repository';
 import { EmailTemplateRepository } from '$lib/server/repositories/email-template.repository';
 import { GoogleCalendarRepository } from '$lib/server/repositories/google-calendar.repository';
+import { HoursRepository } from '$lib/server/repositories/hours.repository';
 import { InventoryRepository } from '$lib/server/repositories/inventory.repository';
 import { MemberRepository } from '$lib/server/repositories/member.repository';
 import { MemberEmailRepository } from '$lib/server/repositories/member-email.repository';
@@ -21,6 +22,7 @@ import { PrintRequestCommentRepository } from '$lib/server/repositories/print-re
 import { ResendRepository } from '$lib/server/repositories/resend.repository';
 import { ServiceRepository } from '$lib/server/repositories/service.repository';
 import { SettingsRepository } from '$lib/server/repositories/settings.repository';
+import { ShiftRepository } from '$lib/server/repositories/shift.repository';
 import { SquareRepository } from '$lib/server/repositories/square.repository';
 import { UserRepository } from '$lib/server/repositories/user.repository';
 import { VisitRepository } from '$lib/server/repositories/visit.repository';
@@ -35,6 +37,7 @@ export const REPOSITORIES = {
   discordRepository: DiscordRepository,
   emailTemplateRepository: EmailTemplateRepository,
   googleCalendarRepository: GoogleCalendarRepository,
+  hoursRepository: HoursRepository,
   inventoryRepository: InventoryRepository,
   memberEmailRepository: MemberEmailRepository,
   memberRepository: MemberRepository,
@@ -50,6 +53,7 @@ export const REPOSITORIES = {
   resendRepository: ResendRepository,
   serviceRepository: ServiceRepository,
   settingsRepository: SettingsRepository,
+  shiftRepository: ShiftRepository,
   squareRepository: SquareRepository,
   userRepository: UserRepository,
   visitRepository: VisitRepository,

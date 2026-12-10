@@ -85,6 +85,13 @@ describe(ClassService.name, () => {
       );
     });
 
+    it('rejects a booking on a day holiday hours close to classes', async () => {
+      mocks.hoursRepository.getAreaClosure.mockResolvedValue(factory.hoursException());
+
+      await expect(sut.bookClass(dto)).rejects.toThrow('Closed for Winter Break');
+      expect(authorizePayment).not.toHaveBeenCalled();
+    });
+
     it('should process a booking successfully', async () => {
       const result = await sut.bookClass(dto, NOW);
 
@@ -332,6 +339,15 @@ describe(ClassService.name, () => {
 
     beforeEach(() => {
       mocks.classRepository.getConfirmedBookingsForInstance.mockResolvedValue([]);
+    });
+
+    it('rejects a move to a day that holiday hours close to classes', async () => {
+      stubBooking();
+      stubTarget();
+      mocks.hoursRepository.getAreaClosure.mockResolvedValue(factory.hoursException());
+
+      await expect(sut.rescheduleBooking(dto)).rejects.toThrow('Closed for Winter Break');
+      expect(mocks.classRepository.updateBooking).not.toHaveBeenCalled();
     });
 
     it('should move the booking without touching its payment', async () => {

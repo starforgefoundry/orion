@@ -116,6 +116,41 @@ export class ClassRepository extends BaseRepository {
     }));
   }
 
+  /** Scheduled classes from `startDate` to `endDate`, with their confirmed bookings. */
+  async getScheduledWithBookingsInRange(startDate: string, endDate: string) {
+    const rows = await this.db
+      .select({ instance: schema.classInstance, className: schema.classCatalog.name })
+      .from(schema.classInstance)
+      .innerJoin(schema.classCatalog, eq(schema.classInstance.classId, schema.classCatalog.id))
+      .where(
+        and(
+          eq(schema.classInstance.status, CLASS_INSTANCE_STATUS.SCHEDULED),
+          gte(schema.classInstance.date, startDate),
+          lte(schema.classInstance.date, endDate),
+        ),
+      );
+    if (rows.length === 0) return [];
+
+    const bookings = await this.db
+      .select()
+      .from(schema.classBooking)
+      .where(
+        and(
+          inArray(
+            schema.classBooking.instanceId,
+            rows.map((row) => row.instance.id),
+          ),
+          eq(schema.classBooking.status, CLASS_BOOKING_STATUS.CONFIRMED),
+        ),
+      );
+
+    return rows.map(({ instance, className }) => ({
+      ...instance,
+      className,
+      bookings: bookings.filter((booking) => booking.instanceId === instance.id),
+    }));
+  }
+
   async getAllInstances() {
     const results = await this.db
       .select()

@@ -17,13 +17,19 @@ import { readyPaymentNote, releasePayment } from '$lib/server/utils/work-order';
 import { quoteRequiresCard } from '$lib/utils/billing';
 import { materialLabel } from '$lib/utils/print-materials';
 import { PRINT_REQUEST_STATUS, printSubmissionProblem } from '$lib/utils/print-request';
+import { closureMessage, HOURS_AREA } from '$lib/utils/hours';
+import { spaceDate } from '$lib/utils/space';
 import { DateTime } from 'luxon';
 
 export class PrintSubmissionError extends UserError {}
 
 export class PrintRequestService extends BaseService {
   async submitPrintRequest(dto: SubmitPrintRequestDto) {
-    const settings = await this.settingsRepository.getSetting('printRequest');
+    const [settings, closure] = await Promise.all([
+      this.settingsRepository.getSetting('printRequest'),
+      this.hoursRepository.getAreaClosure(HOURS_AREA.PRINT_REQUESTS, spaceDate(DateTime.now())),
+    ]);
+    if (closure) throw new PrintSubmissionError(closureMessage(closure));
     const problem = printSubmissionProblem(settings, dto.files);
     if (problem) throw new PrintSubmissionError(problem);
     await this.assertMaterialsAvailable(dto);
