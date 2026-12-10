@@ -163,9 +163,23 @@ const DEFAULT_HOURS: SpaceHoursView = { weekly: DEFAULT_SPACE_HOURS, exceptions:
 
 const PAST_CLOSING_MESSAGE = 'The booking runs past closing time';
 
+/** 9–12 and 12–5 become 9–5, so a booking can run from one into the other. */
+function joinTouchingPeriods(periods: HoursPeriod[]) {
+  const joined: HoursPeriod[] = [];
+  for (const period of periods.toSorted((a, b) => a.start.localeCompare(b.start))) {
+    const previous = joined.at(-1);
+    if (previous && period.start <= previous.end) {
+      if (period.end > previous.end) previous.end = period.end;
+    } else {
+      joined.push({ ...period });
+    }
+  }
+  return joined;
+}
+
 /** Each open period in whole hours: a :30 open rounds up and a :30 close rounds down. */
 function bayRanges(periods: HoursPeriod[]) {
-  return periods
+  return joinTouchingPeriods(periods)
     .map((period) => ({
       openHour: Math.ceil(timeToMinutes(period.start) / MINUTES_PER_HOUR),
       closeHour: Math.floor(timeToMinutes(period.end) / MINUTES_PER_HOUR),

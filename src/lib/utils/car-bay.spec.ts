@@ -507,6 +507,27 @@ describe('space hours', () => {
     });
   });
 
+  it('accepts a booking that runs from one open period into the next when they touch', () => {
+    const custom = new CarBayRules(DEFAULT_CAR_BAY_POLICY, {
+      weekly: {
+        ...DEFAULT_SPACE_HOURS,
+        MON: [
+          { start: '09:00', end: '12:00' },
+          { start: '12:00', end: '17:00' },
+        ],
+      },
+      exceptions: [],
+    });
+
+    const period = custom.resolvePeriod(
+      { tier: 'hourly', date: MONDAY, startHour: 11, hours: 2 },
+      SUNDAY_BEFORE,
+      PUBLIC,
+    );
+
+    expect(period.endAt.toFormat('HH:mm')).toBe('13:00');
+  });
+
   it('has no slots on a holiday and rejects a Full Day that covers it', () => {
     const custom = new CarBayRules(DEFAULT_CAR_BAY_POLICY, {
       weekly: DEFAULT_SPACE_HOURS,
