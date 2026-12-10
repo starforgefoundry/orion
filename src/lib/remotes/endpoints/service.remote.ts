@@ -57,6 +57,10 @@ export const getEnabledServices = query(
   }),
 );
 
+export const getServicesClosedReason = query(
+  exposeUserErrors(async () => await serviceService.getClosedReason()),
+);
+
 export const getEnabledService = query(
   v.string(),
   exposeUserErrors(async (id: string) => {

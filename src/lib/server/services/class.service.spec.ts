@@ -141,6 +141,25 @@ describe(ClassService.name, () => {
       expect(createdInstances[0].recurrenceGroupId).toBe(createdInstances[1].recurrenceGroupId);
     });
 
+    it('skips dates that holiday hours close to classes', async () => {
+      mocks.classRepository.createInstances.mockResolvedValue([]);
+      mocks.hoursRepository.getExceptionsInRange.mockResolvedValue([factory.hoursException()]);
+
+      await sut.generateInstances({
+        classId: 'cat-1',
+        teacherEmail: 'teacher@test.com',
+        dayOfWeek: MONDAY,
+        startTime: '10:00',
+        durationMinutes: 60,
+        seats: 10,
+        startDate: '2099-01-05',
+        endDate: '2099-01-19',
+      });
+
+      const created = mocks.classRepository.createInstances.mock.calls[0][0];
+      expect(created.map((instance) => instance.date)).toEqual(['2099-01-05', '2099-01-19']);
+    });
+
     it('should handle no matching days in range', async () => {
       mocks.classRepository.createInstances.mockResolvedValue([]);
 

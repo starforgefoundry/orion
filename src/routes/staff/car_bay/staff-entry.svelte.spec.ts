@@ -1,6 +1,7 @@
 import { staffBookCarBay, staffCloseCarBay } from '$lib/remotes/endpoints/car-bay.remote';
 import { SPACE_ZONE } from '$lib/utils/space';
 import { CarBayRules, DEFAULT_CAR_BAY_POLICY, type CarBayBlock } from '$lib/utils/car-bay';
+import { DEFAULT_SPACE_HOURS, MINUTES_PER_HOUR, timeToMinutes } from '$lib/utils/hours';
 import { DateTime } from 'luxon';
 import { describe, expect, it, vi } from 'vitest';
 import { CarBayClosureForm, StaffBookingEntry } from './staff-entry.svelte';
@@ -21,8 +22,8 @@ vi.mock('$lib/frontend/form-submit', () => ({
 const MONDAY = '2026-10-12';
 const TUESDAY = '2026-10-13';
 const FUTURE_MONDAY = '2030-10-14';
-const OPEN_HOUR = DEFAULT_CAR_BAY_POLICY.weekdayOpenHour;
-const CLOSE_HOUR = DEFAULT_CAR_BAY_POLICY.weekdayCloseHour;
+const OPEN_HOUR = timeToMinutes(DEFAULT_SPACE_HOURS.MON[0].start) / MINUTES_PER_HOUR;
+const CLOSE_HOUR = timeToMinutes(DEFAULT_SPACE_HOURS.MON[0].end) / MINUTES_PER_HOUR;
 
 function at(hour: number, date = MONDAY) {
   return DateTime.fromISO(date, { zone: SPACE_ZONE }).set({ hour });

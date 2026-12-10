@@ -45,7 +45,7 @@ import {
   type CarBayPolicy,
   type CarBayRequest,
 } from '$lib/utils/car-bay';
-import { SPACE_ZONE } from '$lib/utils/space';
+import { SPACE_ZONE, spaceDate } from '$lib/utils/space';
 import { dueForReminder, sendOnce } from '$lib/server/utils/reminders';
 import { DateTime, Duration } from 'luxon';
 
@@ -77,8 +77,13 @@ function toClosureView(closure: CarBayClosure): CarBayClosureView {
 }
 
 export class CarBayService extends BaseService {
-  private async rules() {
-    return new CarBayRules(await this.settingsRepository.getSetting('carBayPolicy'));
+  private async rules(now: DateTime = DateTime.now()) {
+    const [policy, weekly, exceptions] = await Promise.all([
+      this.settingsRepository.getSetting('carBayPolicy'),
+      this.settingsRepository.getSetting('spaceHours'),
+      this.hoursRepository.getExceptionsFrom(spaceDate(now)),
+    ]);
+    return new CarBayRules(policy, { weekly, exceptions });
   }
   async getPublicSchedule(now: DateTime = DateTime.now()): Promise<PublicCarBaySchedule> {
     const rules = await this.rules();

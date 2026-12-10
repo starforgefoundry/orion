@@ -85,6 +85,13 @@ describe(ClassService.name, () => {
       );
     });
 
+    it('rejects a booking on a day holiday hours close to classes', async () => {
+      mocks.hoursRepository.getAreaClosure.mockResolvedValue(factory.hoursException());
+
+      await expect(sut.bookClass(dto)).rejects.toThrow('Closed for Winter Break');
+      expect(authorizePayment).not.toHaveBeenCalled();
+    });
+
     it('should process a booking successfully', async () => {
       const result = await sut.bookClass(dto, NOW);
 

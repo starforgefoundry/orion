@@ -16,8 +16,13 @@ import type {
   printRequestSquareSettings,
 } from '$lib/remotes/dtos/settings.dto';
 import type { MaterialTypeOrderDto } from '$lib/remotes/dtos/print-materials.dto';
+import type { SquareHoursSyncStatus } from '$lib/remotes/dtos/hours.dto';
+import { DEFAULT_SPACE_HOURS, type WeeklyHours } from '$lib/utils/hours';
 import { eq } from 'drizzle-orm';
 import type * as v from 'valibot';
+
+/** Google calendars that Orion owns for everyone, not for one person. */
+type SharedCalendars = { staffScheduleId: string; hoursId: string };
 
 export type SettingsMap = {
   printRequest: v.InferOutput<typeof printRequestSettings>;
@@ -31,6 +36,9 @@ export type SettingsMap = {
   memberSquare: v.InferOutput<typeof memberSquareSettingsDto>;
   kiosk: { deviceToken: string };
   printMaterialTypeOrder: MaterialTypeOrderDto;
+  spaceHours: WeeklyHours;
+  squareHoursSync: SquareHoursSyncStatus;
+  sharedCalendars: SharedCalendars;
 };
 
 const defaults: SettingsMap = {
@@ -67,6 +75,9 @@ const defaults: SettingsMap = {
   printMaterialTypeOrder: {
     types: [],
   },
+  spaceHours: DEFAULT_SPACE_HOURS,
+  squareHoursSync: { syncedAt: '', ok: true, message: '' },
+  sharedCalendars: { staffScheduleId: '', hoursId: '' },
 };
 
 export class SettingsRepository extends BaseRepository {

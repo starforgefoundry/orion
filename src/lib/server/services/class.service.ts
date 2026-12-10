@@ -33,8 +33,13 @@ import {
   PAYMENT_TYPE,
 } from '$lib/utils/billing';
 import { SPACE_ZONE, spaceDate } from '$lib/utils/space';
+import { areaClosure, closureMessage, HOURS_AREA } from '$lib/utils/hours';
 import { classBookingUrl, passLinks } from '$lib/server/utils/member-links';
 import { bookWithPayment } from '$lib/server/utils/paid-booking';
+import {
+  personalCalendarDescription,
+  personalCalendarSummary,
+} from '$lib/server/utils/staff-calendar';
 import { refundPayment } from '$lib/server/utils/payment';
 import {
   CANCEL_INSTANCE_MODE,
@@ -173,13 +178,16 @@ export class ClassService extends BaseService {
 
   async getActiveCatalogsWithInstances() {
     const today = spaceDate(DateTime.now());
-    const [catalogs, scheduled] = await Promise.all([
+    const [catalogs, scheduled, exceptions] = await Promise.all([
       this.classRepository.getAllCatalogs(),
       this.classRepository.getScheduledInstances(),
+      this.hoursRepository.getExceptionsFrom(today),
     ]);
-    const upcoming = (await this.withSeatCounts(scheduled.filter((i) => i.date >= today))).map(
-      toPublicInstance,
+    const bookable = scheduled.filter(
+      (instance) =>
+        instance.date >= today && !areaClosure(exceptions, instance.date, HOURS_AREA.CLASSES),
     );
+    const upcoming = (await this.withSeatCounts(bookable)).map(toPublicInstance);
 
     return catalogs
       .map((catalog) => ({
@@ -206,7 +214,11 @@ export class ClassService extends BaseService {
 
   async generateInstances(dto: GenerateInstancesDto) {
     const recurrenceGroupId = crypto.randomUUID();
-    const instances = weeklyDates(dto.startDate, dto.endDate, dto.dayOfWeek).map((date) => ({
+    const exceptions = await this.hoursRepository.getExceptionsInRange(dto.startDate, dto.endDate);
+    const openDates = weeklyDates(dto.startDate, dto.endDate, dto.dayOfWeek).filter(
+      (date) => !areaClosure(exceptions, date, HOURS_AREA.CLASSES),
+    );
+    const instances = openDates.map((date) => ({
       classId: dto.classId,
       teacherEmail: dto.teacherEmail,
       date,
@@ -315,6 +327,8 @@ export class ClassService extends BaseService {
     );
     const catalog = instance.catalog;
     if (!catalog) throw new NotFoundError(CLASS_NOT_FOUND_MESSAGE);
+    const closure = await this.hoursRepository.getAreaClosure(HOURS_AREA.CLASSES, instance.date);
+    if (closure) throw new UserError(closureMessage(closure));
 
     await this.assertSeatsAvailable(instance, dto.quantity);
 
@@ -625,8 +639,8 @@ export class ClassService extends BaseService {
 
   private async createTeacherCalendar(teacher: User) {
     const calendarId = await this.googleCalendarRepository.createCalendar(
-      teacher.name,
-      teacher.email,
+      personalCalendarSummary(teacher.name),
+      personalCalendarDescription(teacher),
     );
     await this.userRepository.setGoogleCalendarId(teacher.email, calendarId);
     await this.backfillCalendar(teacher.email);

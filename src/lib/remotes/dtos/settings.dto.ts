@@ -23,6 +23,8 @@ export const printRequestSettings = v.object({
 // Everything in here is served to anonymous visitors of the print request form.
 export const publicPrintRequestFormDto = v.object({
   isOpen: v.boolean(),
+  // Empty unless holiday hours close print requests today.
+  closedReason: v.string(),
   announcement: v.string(),
   announcementUntil: v.string(),
   maxUploadMB: v.number(),
@@ -73,28 +75,16 @@ function wholeNumberBetween(min: number, max: number) {
 const HOURS_IN_DAY = 24;
 const MINUTES_IN_HOUR = 60;
 
-export const carBayPolicyDto = v.pipe(
-  v.object({
-    weekdayOpenHour: wholeNumberBetween(0, HOURS_IN_DAY - 1),
-    weekendOpenHour: wholeNumberBetween(0, HOURS_IN_DAY - 1),
-    weekdayCloseHour: wholeNumberBetween(1, HOURS_IN_DAY - 1),
-    weekendCloseHour: wholeNumberBetween(1, HOURS_IN_DAY - 1),
-    quickJobMinutes: wholeNumberBetween(15, 12 * MINUTES_IN_HOUR),
-    hourlyMinHours: wholeNumberBetween(1, HOURS_IN_DAY),
-    fullDayMaxDays: wholeNumberBetween(1, 14),
-    bufferMinutes: wholeNumberBetween(0, 4 * MINUTES_IN_HOUR),
-    publicHorizonDays: wholeNumberBetween(0, 365),
-    refundCutoffHours: wholeNumberBetween(0, 14 * HOURS_IN_DAY),
-    reminderLeadHours: wholeNumberBetween(1, 14 * HOURS_IN_DAY),
-    storageDays: wholeNumberBetween(0, 60),
-  }),
-  v.check(
-    (policy) =>
-      policy.weekdayCloseHour > policy.weekdayOpenHour &&
-      policy.weekendCloseHour > policy.weekendOpenHour,
-    'Closing time must be after opening time',
-  ),
-);
+export const carBayPolicyDto = v.object({
+  quickJobMinutes: wholeNumberBetween(15, 12 * MINUTES_IN_HOUR),
+  hourlyMinHours: wholeNumberBetween(1, HOURS_IN_DAY),
+  fullDayMaxDays: wholeNumberBetween(1, 14),
+  bufferMinutes: wholeNumberBetween(0, 4 * MINUTES_IN_HOUR),
+  publicHorizonDays: wholeNumberBetween(0, 365),
+  refundCutoffHours: wholeNumberBetween(0, 14 * HOURS_IN_DAY),
+  reminderLeadHours: wholeNumberBetween(1, 14 * HOURS_IN_DAY),
+  storageDays: wholeNumberBetween(0, 60),
+});
 export const memberSquareSettingsDto = v.object({
   dayPassItemVariationIds: v.optional(v.array(v.string()), []),
 });

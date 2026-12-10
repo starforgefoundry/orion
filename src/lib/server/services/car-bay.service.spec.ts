@@ -10,6 +10,7 @@ import {
   type CarBayPolicy,
 } from '$lib/utils/car-bay';
 import { SPACE_ZONE } from '$lib/utils/space';
+import { DEFAULT_SPACE_HOURS } from '$lib/utils/hours';
 import { factory } from '$test/factory';
 import { newTestService, stubSettings, type ServiceMocks } from '$test/utils';
 import { DateTime } from 'luxon';
@@ -87,6 +88,7 @@ describe(CarBayService.name, () => {
       carBayRates: DEFAULT_CAR_BAY_RATES,
       carBayPolicy: policy,
       carBayAvailability: { isOpen },
+      spaceHours: DEFAULT_SPACE_HOURS,
     });
   }
 

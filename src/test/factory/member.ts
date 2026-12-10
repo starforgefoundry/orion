@@ -26,6 +26,7 @@ export function user(overrides: Partial<User> = {}): User {
     name: 'Staff Member',
     picture: 'https://example.com/staff.png',
     googleCalendarId: null,
+    color: null,
     ...overrides,
   };
 }

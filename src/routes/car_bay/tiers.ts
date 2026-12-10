@@ -1,7 +1,6 @@
 import {
   CAR_BAY_TIER,
   formatDollars,
-  formatHour,
   type CarBayPolicy,
   type CarBayRates,
   type CarBayTier,
@@ -48,10 +47,4 @@ export function priceRows(rates: CarBayRates, tier: CarBayTier): PriceRow[] {
   if (tier === CAR_BAY_TIER.QUICK_JOB) return [row(rates.quickJob)];
   if (tier === CAR_BAY_TIER.HOURLY) return [row(rates.hourly, '/hr')];
   return [row(rates.fullDayWeekday, '', 'Weekday'), row(rates.fullDayWeekend, '', 'Weekend')];
-}
-
-export function openHoursSummary(policy: CarBayPolicy) {
-  const weekdays = `${formatHour(policy.weekdayOpenHour)} to ${formatHour(policy.weekdayCloseHour)}`;
-  const weekends = `${formatHour(policy.weekendOpenHour)} to ${formatHour(policy.weekendCloseHour)}`;
-  return `Open ${weekdays} on weekdays and ${weekends} on weekends.`;
 }

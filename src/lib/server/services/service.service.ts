@@ -14,6 +14,8 @@ import { forEachSettled, runInBackground } from '$lib/server/utils/background';
 import { sendOnce } from '$lib/server/utils/reminders';
 import { readyPaymentNote, releasePayment, type WorkOrder } from '$lib/server/utils/work-order';
 import { fileUrl } from '$lib/server/utils/storage';
+import { closureMessage, HOURS_AREA } from '$lib/utils/hours';
+import { spaceDate } from '$lib/utils/space';
 import {
   buildBill,
   centsToDollars,
@@ -93,7 +95,19 @@ export class ServiceService extends BaseService {
 
   // ── Request ──
 
+  /** Why holiday hours close service requests today, or an empty string. */
+  async getClosedReason(now = DateTime.now()) {
+    const closure = await this.hoursRepository.getAreaClosure(
+      HOURS_AREA.SERVICE_REQUESTS,
+      spaceDate(now),
+    );
+    return closure ? closureMessage(closure) : '';
+  }
+
   async submitRequest(dto: SubmitServiceRequestDto) {
+    const closedReason = await this.getClosedReason();
+    if (closedReason) throw new ServiceRequestError(closedReason);
+
     const service = await this.getEnabledService(dto.serviceId);
     if (!service) throw new NotFoundError('This service is not available');
 

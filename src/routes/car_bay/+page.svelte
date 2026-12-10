@@ -6,7 +6,8 @@
   import ContactLine from './ContactLine.svelte';
   import TierPrices from './TierPrices.svelte';
   import { CarBayOffer } from './car-bay-offer.svelte';
-  import { openHoursSummary, priceRows, tierDetails } from './tiers';
+  import { weeklyHoursSummary } from '$lib/utils/hours';
+  import { priceRows, tierDetails } from './tiers';
 
   const offer = new CarBayOffer();
 </script>
@@ -31,8 +32,8 @@
     <div class="flex flex-col gap-1">
       <h2 class="text-xl font-semibold">Book the car bay</h2>
       <p class="text-sm text-muted-foreground">
-        One bay with a vehicle lift. {openHoursSummary(policy)} Pick how long you need it, then pick a
-        time.
+        One bay with a vehicle lift. {offer.hours ? weeklyHoursSummary(offer.hours.weekly) : ''} Pick
+        how long you need it, then pick a time.
       </p>
     </div>
 

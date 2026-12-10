@@ -3,6 +3,7 @@ import { env } from '$env/dynamic/private';
 import { devLoginUser } from '$lib/server/auth/staff';
 import { carBayService } from '$lib/server/services/car-bay.service';
 import { classService } from '$lib/server/services/class.service';
+import { hoursService } from '$lib/server/services/hours.service';
 import { serviceService } from '$lib/server/services/service.service';
 import { settingsService } from '$lib/server/services/settings.service';
 import { NEW_MEMBER_ONBOARDING, squareService } from '$lib/server/services/square.service';
@@ -15,6 +16,7 @@ import { handle as authenticationHandle } from '$lib/server/auth/auth';
 
 const REMINDER_INTERVAL_MS = 5 * 60 * 1000;
 const NIGHTLY_SYNC_HOUR = 3;
+const HOURS_SYNC_HOUR = 0;
 
 async function userPopulation({ event, resolve }: Parameters<Handle>[0]) {
   const session = await event.locals.auth();
@@ -34,6 +36,10 @@ export const init: ServerInit = () => {
   runEvery(REMINDER_INTERVAL_MS, 'send service reminders', () => serviceService.sendDueReminders());
 
   if (dev) return;
+  // Square shows one week and the hours calendar 60 days, so each new day moves both forward.
+  scheduleDaily(HOURS_SYNC_HOUR, SPACE_ZONE, 'nightly hours publish', () =>
+    hoursService.publishHours(),
+  );
   scheduleDaily(NIGHTLY_SYNC_HOUR, SPACE_ZONE, 'nightly Square subscription sync', async () => {
     console.log(
       'Nightly Square subscription sync:',

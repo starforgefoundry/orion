@@ -119,6 +119,7 @@ describe(SettingsService.name, () => {
 
       expect(result).toEqual({
         isOpen: true,
+        closedReason: '',
         announcement: 'Delays this week',
         announcementUntil: '2026-09-24T17:00:00.000Z',
         maxUploadMB: 1000,

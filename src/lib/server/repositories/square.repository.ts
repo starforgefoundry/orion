@@ -3,6 +3,7 @@ import { BaseRepository } from '$lib/server/repositories/base.repository';
 import { SQUARE_CURRENCY, type SquareWebhook } from '$lib/server/utils/square';
 import { eq } from 'drizzle-orm';
 import type {
+  BusinessHoursPeriod,
   CreateOrderRequest,
   CreatePaymentRequest,
   Customer,
@@ -19,6 +20,11 @@ export class SquareRepository extends BaseRepository {
   async getLocations() {
     const response = await this.square.locations.list();
     return response.locations ?? [];
+  }
+
+  /** Replaces the weekly business hours that Square, Google and Apple show. */
+  async updateLocationHours(locationId: string, periods: BusinessHoursPeriod[]) {
+    await this.square.locations.update({ locationId, location: { businessHours: { periods } } });
   }
 
   async getCatalog() {

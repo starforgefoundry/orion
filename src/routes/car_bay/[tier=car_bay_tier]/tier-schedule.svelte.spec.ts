@@ -6,6 +6,8 @@ import {
   getCarBayRates,
 } from '$lib/remotes/endpoints/settings.remote';
 import { SPACE_ZONE } from '$lib/utils/space';
+import { getSpaceHours } from '$lib/remotes/endpoints/hours.remote';
+import { DEFAULT_SPACE_HOURS, MINUTES_PER_HOUR, timeToMinutes } from '$lib/utils/hours';
 import { CAR_BAY_TIER, DEFAULT_CAR_BAY_POLICY, type CarBayTier } from '$lib/utils/car-bay';
 import { DateTime } from 'luxon';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,14 +21,17 @@ vi.mock('$lib/remotes/endpoints/settings.remote', () => ({
   getCarBayRates: vi.fn(),
 }));
 
+vi.mock('$lib/remotes/endpoints/hours.remote', () => ({ getSpaceHours: vi.fn() }));
+
 vi.mock('$lib/frontend/modal-manager.svelte', () => ({
   modalManager: { show: vi.fn() },
 }));
 
 // A Monday, when the bay is open from 16:00 to 21:00.
 const MONDAY = '2026-10-12';
-const OPEN_HOUR = DEFAULT_CAR_BAY_POLICY.weekdayOpenHour;
-const CLOSE_HOUR = DEFAULT_CAR_BAY_POLICY.weekdayCloseHour;
+const [MONDAY_HOURS] = DEFAULT_SPACE_HOURS.MON;
+const OPEN_HOUR = timeToMinutes(MONDAY_HOURS.start) / MINUTES_PER_HOUR;
+const CLOSE_HOUR = timeToMinutes(MONDAY_HOURS.end) / MINUTES_PER_HOUR;
 const NOW = DateTime.fromISO('2026-10-10T09:00', { zone: SPACE_ZONE });
 const RATES = { quickJob: {} };
 
@@ -47,6 +52,11 @@ function scheduleFor(tier: CarBayTier, { isOpen = true, loading = false } = {}) 
   );
   vi.mocked(getCarBayAvailability).mockReturnValue(
     query({ isOpen }) as unknown as ReturnType<typeof getCarBayAvailability>,
+  );
+  vi.mocked(getSpaceHours).mockReturnValue(
+    query({ weekly: DEFAULT_SPACE_HOURS, exceptions: [] }) as unknown as ReturnType<
+      typeof getSpaceHours
+    >,
   );
   return { view: new TierSchedule(() => tier), schedule };
 }

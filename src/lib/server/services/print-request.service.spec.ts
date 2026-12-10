@@ -53,6 +53,16 @@ describe(PrintRequestService.name, () => {
       stubSettings(mocks.settingsRepository, printRequestSettings(''));
     }
 
+    it('rejects a request while holiday hours close print requests', async () => {
+      stubSettings(mocks.settingsRepository, printRequestSettings(''));
+      mocks.hoursRepository.getAreaClosure.mockResolvedValue(factory.hoursException());
+
+      await expect(sut.submitPrintRequest({} as SubmitPrintRequestDto)).rejects.toThrow(
+        'Closed for Winter Break',
+      );
+      expect(mocks.printRequestRepository.submit).not.toHaveBeenCalled();
+    });
+
     it('should create customer, submit request, and upload files with correct parameters', async () => {
       const printRequest = factory.printRequest({ projectName: 'Test Project' });
       const dto: SubmitPrintRequestDto = {
