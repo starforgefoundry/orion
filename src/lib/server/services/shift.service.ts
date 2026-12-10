@@ -100,8 +100,14 @@ export class ShiftService extends BaseService {
   async saveShift(dto: SaveShiftDto) {
     await this.requireStaff(dto.staffEmail);
     if (dto.scope === SHIFT_SCOPE.ONE_DATE) {
+      const previous = await this.currentChange(dto);
       const change = await this.saveOneDate(dto);
-      this.syncInBackground(() => this.calendar.syncChange(change.id));
+      this.syncInBackground(async () => {
+        if (previous && previous.staffEmail !== change.staffEmail) {
+          await this.calendar.removeChange(previous);
+        }
+        await this.calendar.syncChange(change.id);
+      });
       return;
     }
     const semester = semesterOn(await this.getSemesters(), dto.date);
@@ -127,6 +133,9 @@ export class ShiftService extends BaseService {
     }
 
     const current = await this.requireWeeklyShift(dto.weeklyShiftId);
+    // The edit starts on this date, so a one-time change there would hide it.
+    const cleared = await this.shiftRepository.deleteChangeOn(current.id, dto.date);
+    if (cleared) this.syncInBackground(() => this.calendar.removeChange(cleared));
     if (dto.date <= current.fromDate) {
       await this.shiftRepository.updateWeeklyShift(current.id, fields);
       this.syncInBackground(() => this.syncStaffChange(current, current.id));
@@ -169,6 +178,9 @@ export class ShiftService extends BaseService {
 
     if (dto.weeklyShiftId) {
       const current = await this.requireWeeklyShift(dto.weeklyShiftId);
+      const previous = await this.shiftRepository.getChangeOn(current.id, dto.date);
+      // A swap's event is on the substitute's calendar, not on the weekly owner's.
+      if (previous) this.syncInBackground(() => this.calendar.removeChange(previous));
       await this.shiftRepository.upsertChange({
         date: dto.date,
         weeklyShiftId: current.id,
@@ -215,6 +227,14 @@ export class ShiftService extends BaseService {
       await this.calendar.removeWeeklyShift(before, changes);
     }
     await this.calendar.syncWeeklyShift(weeklyShiftId);
+  }
+
+  /** The one-time change that a one-date save replaces, if any. */
+  private async currentChange(dto: SaveShiftDto) {
+    if (dto.changeId) return await this.shiftRepository.getChangeById(dto.changeId);
+    if (dto.weeklyShiftId)
+      return await this.shiftRepository.getChangeOn(dto.weeklyShiftId, dto.date);
+    return undefined;
   }
 
   private async saveOneDate(dto: SaveShiftDto) {
@@ -269,7 +289,15 @@ export class ShiftService extends BaseService {
         this.syncInBackground(() => this.calendar.removeWeeklyShift(shift, changes));
       } else if (dates.fromDate !== shift.fromDate || dates.untilDate !== shift.untilDate) {
         await this.shiftRepository.updateWeeklyShift(shift.id, dates);
-        this.syncInBackground(() => this.calendar.syncWeeklyShift(shift.id));
+        const dropped = await this.shiftRepository.deleteChangesOutside(
+          shift.id,
+          dates.fromDate,
+          dates.untilDate,
+        );
+        this.syncInBackground(async () => {
+          await this.calendar.syncWeeklyShift(shift.id);
+          await Promise.all(dropped.map((change) => this.calendar.removeChange(change)));
+        });
       }
     }
   }

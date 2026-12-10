@@ -43,6 +43,9 @@ describe(ShiftService.name, () => {
     mocks.shiftRepository.getSemesters.mockResolvedValue([fall]);
     mocks.shiftRepository.getChangesForWeeklyShifts.mockResolvedValue([]);
     mocks.googleCalendarRepository.isConfigured.mockReturnValue(false);
+    mocks.shiftRepository.getChangeOn.mockResolvedValue(undefined as never);
+    mocks.shiftRepository.deleteChangeOn.mockResolvedValue(undefined as never);
+    mocks.shiftRepository.deleteChangesOutside.mockResolvedValue([]);
   });
 
   describe('saveShift', () => {
@@ -64,6 +67,24 @@ describe(ShiftService.name, () => {
           untilDate: fall.endDate,
         }),
       ]);
+    });
+
+    it('clears the one-time change on the date a weekly edit starts', async () => {
+      const current = weeklyShift();
+      mocks.shiftRepository.getWeeklyShiftById.mockResolvedValue(current);
+      mocks.shiftRepository.updateWeeklyShift.mockResolvedValue(current);
+      mocks.shiftRepository.createWeeklyShifts.mockResolvedValue([weeklyShift({ id: 'shift-2' })]);
+      mocks.shiftRepository.moveChangesFrom.mockResolvedValue();
+
+      await sut.saveShift({
+        scope: SHIFT_SCOPE.FOLLOWING,
+        date: MONDAY,
+        staffEmail: STAFF_EMAIL,
+        period: PERIOD,
+        weeklyShiftId: current.id,
+      });
+
+      expect(mocks.shiftRepository.deleteChangeOn).toHaveBeenCalledWith(current.id, MONDAY);
     });
 
     it('ends the old weekly shift and starts a new one for the rest of the semester', async () => {
@@ -207,6 +228,21 @@ describe(ShiftService.name, () => {
         fromDate: fall.startDate,
         untilDate: '2026-12-11',
       });
+    });
+
+    it('drops the one-time changes outside the shorter semester', async () => {
+      const shift = weeklyShift();
+      mocks.shiftRepository.updateSemester.mockResolvedValue({ ...fall, endDate: '2026-12-11' });
+      mocks.shiftRepository.getWeeklyShiftsForSemester.mockResolvedValue([shift]);
+      mocks.shiftRepository.updateWeeklyShift.mockResolvedValue(shift);
+
+      await sut.saveSemester({ ...fall, endDate: '2026-12-11' });
+
+      expect(mocks.shiftRepository.deleteChangesOutside).toHaveBeenCalledWith(
+        shift.id,
+        fall.startDate,
+        '2026-12-11',
+      );
     });
 
     it('copies the shifts that last to the end of the source semester', async () => {

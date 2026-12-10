@@ -7,9 +7,14 @@ import type {
 import { BaseService } from '$lib/server/services/base.service';
 import { forEachSettled, runInBackground } from '$lib/server/utils/background';
 import { StaffCalendarSync } from '$lib/server/utils/staff-calendar';
+import { singleFlight } from '$lib/server/utils/single-flight';
 import type { ShiftChange } from '$lib/server/db/schema';
 import { NotFoundError } from '$lib/errors';
-import { CAR_BAY_TIER_NAMES, formatPeriod as formatCarBayPeriod } from '$lib/utils/car-bay';
+import {
+  CAR_BAY_TIER,
+  CAR_BAY_TIER_NAMES,
+  formatPeriod as formatCarBayPeriod,
+} from '$lib/utils/car-bay';
 import {
   dayHours,
   formatPeriods,
@@ -32,6 +37,7 @@ const SQUARE_NO_LOCATION_MESSAGE = 'Choose a Square location in Settings first';
 const DAY_LABEL_FORMAT = 'EEE, MMM d';
 /** How far ahead the public hours calendar shows. */
 const HOURS_CALENDAR_DAYS = 60;
+const HOURS_CALENDAR_SETTING = 'hoursCalendar' as const;
 const HOURS_CALENDAR_SUMMARY = `${SPACE_NAME} Hours`;
 const HOURS_CALENDAR_DESCRIPTION = `Open hours and holidays at ${SPACE_NAME}.`;
 
@@ -52,6 +58,37 @@ function freeRanges(range: TimeRange, taken: TimeRange[]): TimeRange[] {
   }
   if (cursor < range.endAt) free.push({ startAt: cursor, endAt: range.endAt });
   return free;
+}
+
+function spaceTime(date: string, time: string) {
+  return DateTime.fromISO(`${date}T${time}`, { zone: SPACE_ZONE });
+}
+
+/**
+ * Whether the time range falls outside the exception's open hours on any of its days.
+ * A booking that runs overnight only needs the open hours of each day it covers.
+ * With `spansGaps`, the range can cover the closed gaps between a day's open periods.
+ */
+function isOutsideHours(range: TimeRange, exception: HoursExceptionDto, spansGaps = false) {
+  return datesBetween(exception.startDate, exception.endDate).some((date) => {
+    const dayStart = startOfSpaceDay(date);
+    const dayEnd = dayStart.plus({ days: 1 });
+    if (range.endAt <= dayStart || range.startAt >= dayEnd) return false;
+    if (exception.periods.length === 0) return true;
+    const open = exception.periods
+      .map((period) => ({
+        startAt: spaceTime(date, period.start),
+        endAt: spaceTime(date, period.end),
+      }))
+      .toSorted((a, b) => a.startAt.toMillis() - b.startAt.toMillis());
+    const firstOpen = open[0].startAt;
+    const lastClose = open.at(-1)!.endAt;
+    const start = range.startAt < dayStart ? firstOpen : range.startAt;
+    const end = range.endAt > dayEnd ? lastClose : range.endAt;
+    if (start >= end) return false;
+    const allowed = spansGaps ? [{ startAt: firstOpen, endAt: lastClose }] : open;
+    return !allowed.some((period) => period.startAt <= start && end <= period.endAt);
+  });
 }
 
 function dayLabel(date: string) {
@@ -80,9 +117,8 @@ export class HoursService extends BaseService {
   /** Saves the exception, then closes the car bay and cancels shifts as it says. */
   async saveException(dto: HoursExceptionDto, cancelShifts: boolean, staffEmail: string) {
     const { id, ...fields } = dto;
-    const exception = id
-      ? await this.hoursRepository.updateException(id, fields)
-      : await this.hoursRepository.createException(fields, staffEmail);
+    // One exception per day keeps every page, Square and the calendars on the same hours.
+    const exception = await this.hoursRepository.saveExceptionAlone(id, fields, staffEmail);
     if (!exception) throw new NotFoundError('Holiday hours not found');
 
     await this.syncCarBayClosures(exception, staffEmail);
@@ -100,10 +136,9 @@ export class HoursService extends BaseService {
 
   /** Bookings, classes and shifts that the exception closes. Nothing changes. */
   async getConflicts(exception: HoursExceptionDto): Promise<ClosureConflicts> {
-    const closes = (area: string) => exception.closedAreas.some((item) => item === area);
     const [carBay, classes, shifts] = await Promise.all([
-      closes(HOURS_AREA.CAR_BAY) ? this.carBayConflicts(exception) : [],
-      closes(HOURS_AREA.CLASSES) ? this.classConflicts(exception) : [],
+      this.carBayConflicts(exception),
+      this.classConflicts(exception),
       this.shiftConflicts(exception),
     ]);
     return { carBay, classes, shifts };
@@ -188,12 +223,19 @@ export class HoursService extends BaseService {
     );
   }
 
+  /** All bookings when the car bay closes. Otherwise the ones outside the special hours. */
   private async carBayConflicts(exception: HoursExceptionDto) {
     const bookings = await this.carBayRepository.getConfirmedInRange(
       startOfSpaceDay(exception.startDate),
       startOfSpaceDay(exception.endDate).plus({ days: 1 }),
     );
-    return bookings.map((booking) => ({
+    const closed = exception.closedAreas.includes(HOURS_AREA.CAR_BAY);
+    const affected = closed
+      ? bookings
+      : bookings.filter((booking) =>
+          isOutsideHours(booking, exception, booking.tier === CAR_BAY_TIER.FULL_DAY),
+        );
+    return affected.map((booking) => ({
       id: booking.id,
       name: booking.customerName,
       phone: booking.customerPhone,
@@ -208,7 +250,15 @@ export class HoursService extends BaseService {
       exception.startDate,
       exception.endDate,
     );
-    return instances.map((instance) => ({
+    const closed = exception.closedAreas.includes(HOURS_AREA.CLASSES);
+    const affected = closed
+      ? instances
+      : instances.filter((instance) => {
+          const startAt = spaceTime(instance.date, instance.startTime);
+          const endAt = startAt.plus({ minutes: instance.durationMinutes });
+          return isOutsideHours({ startAt, endAt }, exception);
+        });
+    return affected.map((instance) => ({
       id: instance.id,
       name: instance.className,
       when: `${dayLabel(instance.date)}, ${formatPeriodTime(instance.startTime)}`,
@@ -282,23 +332,28 @@ export class HoursService extends BaseService {
   /** The "add to Google Calendar" link for the public hours calendar. Null without Google. */
   async getHoursCalendarLink(now: DateTime = DateTime.now()) {
     if (!this.googleCalendarRepository.isConfigured()) return null;
-    const calendars = await this.settingsRepository.getSetting('sharedCalendars');
-    let hoursId = calendars.hoursId;
-    if (!hoursId) {
-      hoursId = await this.googleCalendarRepository.createCalendar(
-        HOURS_CALENDAR_SUMMARY,
-        HOURS_CALENDAR_DESCRIPTION,
-      );
-      await this.settingsRepository.setSetting('sharedCalendars', { ...calendars, hoursId });
-      await this.syncHoursCalendar(now);
-    }
-    return this.googleCalendarRepository.buildAddCalendarUrl(hoursId);
+    const calendarId = await singleFlight(HOURS_CALENDAR_SETTING, () => this.hoursCalendarId(now));
+    return this.googleCalendarRepository.buildAddCalendarUrl(calendarId);
+  }
+
+  private async hoursCalendarId(now: DateTime) {
+    const saved = await this.settingsRepository.getSetting(HOURS_CALENDAR_SETTING);
+    if (saved.calendarId) return saved.calendarId;
+
+    const calendarId = await this.googleCalendarRepository.createCalendar(
+      HOURS_CALENDAR_SUMMARY,
+      HOURS_CALENDAR_DESCRIPTION,
+    );
+    await this.settingsRepository.setSetting(HOURS_CALENDAR_SETTING, { calendarId });
+    await this.syncHoursCalendar(now);
+    return calendarId;
   }
 
   /** Writes one all-day event for each of the next days: the open hours or the holiday. */
   async syncHoursCalendar(now: DateTime = DateTime.now()) {
     if (!this.googleCalendarRepository.isConfigured()) return;
-    const { hoursId } = await this.settingsRepository.getSetting('sharedCalendars');
+    const { calendarId: hoursId } =
+      await this.settingsRepository.getSetting(HOURS_CALENDAR_SETTING);
     if (!hoursId) return;
 
     const today = spaceDate(now);

@@ -1,15 +1,17 @@
 import type { HoursExceptionDto } from '$lib/remotes/dtos/hours.dto';
 import type { WeeklyShift } from '$lib/server/db/schema';
 import { HOURS_AREA, DEFAULT_SPACE_HOURS, type HoursException } from '$lib/utils/hours';
+import { CAR_BAY_TIER } from '$lib/utils/car-bay';
 import { SPACE_ZONE } from '$lib/utils/space';
 import { factory } from '$test/factory';
 import { newTestService, stubSettings, type ServiceMocks } from '$test/utils';
 import { DateTime } from 'luxon';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('$lib/server/utils/background', () => ({
-  runInBackground: vi.fn(),
-  forEachSettled: vi.fn(),
+vi.mock('$lib/server/utils/background', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('$lib/server/utils/background')>()),
+  // Tests check what the service saves. Background work must not fail the test run later.
+  runInBackground: vi.fn((task: Promise<unknown>) => void task.catch(() => undefined)),
 }));
 import { HoursService } from './hours.service';
 
@@ -64,12 +66,15 @@ describe(HoursService.name, () => {
     mocks.shiftRepository.getWeeklyShiftsInRange.mockResolvedValue([]);
     mocks.shiftRepository.getChangesInRange.mockResolvedValue([]);
     mocks.userRepository.getAll.mockResolvedValue([]);
+    mocks.carBayRepository.getConfirmedInRange.mockResolvedValue([]);
+    mocks.classRepository.getScheduledWithBookingsInRange.mockResolvedValue([]);
     mocks.squareRepository.updateLocationHours.mockResolvedValue();
+    mocks.googleCalendarRepository.isConfigured.mockReturnValue(false);
   });
 
   describe('saveException', () => {
     beforeEach(() => {
-      mocks.hoursRepository.createException.mockResolvedValue(christmas);
+      mocks.hoursRepository.saveExceptionAlone.mockResolvedValue(christmas);
       mocks.carBayRepository.replaceExceptionClosures.mockResolvedValue();
     });
 
@@ -90,7 +95,7 @@ describe(HoursService.name, () => {
     });
 
     it('removes its car bay closures when the car bay stays open', async () => {
-      mocks.hoursRepository.createException.mockResolvedValue({ ...christmas, closedAreas: [] });
+      mocks.hoursRepository.saveExceptionAlone.mockResolvedValue({ ...christmas, closedAreas: [] });
 
       await sut.saveException(dto({ closedAreas: [] }), false, STAFF_EMAIL);
 
@@ -114,14 +119,80 @@ describe(HoursService.name, () => {
   });
 
   describe('getConflicts', () => {
-    it('lists car bay bookings only when the car bay closes', async () => {
-      mocks.carBayRepository.getConfirmedInRange.mockResolvedValue([factory.carBayBooking()]);
+    it('lists every car bay booking when the car bay closes', async () => {
+      mocks.carBayRepository.getConfirmedInRange.mockResolvedValue([
+        factory.carBayBooking({
+          startAt: spaceTime('2026-12-24T13:00'),
+          endAt: spaceTime('2026-12-24T14:00'),
+        }),
+      ]);
 
-      const closed = await sut.getConflicts(dto());
-      const open = await sut.getConflicts(dto({ closedAreas: [] }));
+      const closed = await sut.getConflicts(dto({ periods: [{ start: '12:00', end: '16:00' }] }));
 
       expect(closed.carBay).toHaveLength(1);
-      expect(open.carBay).toEqual([]);
+    });
+
+    it('lists car bay bookings outside shorter special hours', async () => {
+      const inside = factory.carBayBooking({
+        id: 'inside',
+        startAt: spaceTime('2026-12-24T13:00'),
+        endAt: spaceTime('2026-12-24T15:00'),
+      });
+      const runsLate = factory.carBayBooking({
+        id: 'runs-late',
+        startAt: spaceTime('2026-12-24T17:00'),
+        endAt: spaceTime('2026-12-24T20:00'),
+      });
+      mocks.carBayRepository.getConfirmedInRange.mockResolvedValue([inside, runsLate]);
+
+      const conflicts = await sut.getConflicts(
+        dto({ closedAreas: [], periods: [{ start: '12:00', end: '16:00' }] }),
+      );
+
+      expect(conflicts.carBay.map((booking) => booking.id)).toEqual(['runs-late']);
+    });
+
+    it('lets a Full Day booking run overnight and across a midday gap', async () => {
+      const fullDay = factory.carBayBooking({
+        id: 'full-day',
+        tier: CAR_BAY_TIER.FULL_DAY,
+        startAt: spaceTime('2026-12-24T09:00'),
+        endAt: spaceTime('2026-12-25T17:00'),
+      });
+      const hourly = factory.carBayBooking({
+        id: 'hourly',
+        startAt: spaceTime('2026-12-24T11:00'),
+        endAt: spaceTime('2026-12-24T14:00'),
+      });
+      mocks.carBayRepository.getConfirmedInRange.mockResolvedValue([fullDay, hourly]);
+
+      const conflicts = await sut.getConflicts(
+        dto({
+          closedAreas: [],
+          periods: [
+            { start: '09:00', end: '12:00' },
+            { start: '13:00', end: '17:00' },
+          ],
+        }),
+      );
+
+      expect(conflicts.carBay.map((booking) => booking.id)).toEqual(['hourly']);
+    });
+
+    it('lists an overnight booking that runs past the special hours', async () => {
+      mocks.carBayRepository.getConfirmedInRange.mockResolvedValue([
+        factory.carBayBooking({
+          tier: CAR_BAY_TIER.FULL_DAY,
+          startAt: spaceTime('2026-12-23T16:00'),
+          endAt: spaceTime('2026-12-24T21:00'),
+        }),
+      ]);
+
+      const conflicts = await sut.getConflicts(
+        dto({ closedAreas: [], periods: [{ start: '12:00', end: '16:00' }] }),
+      );
+
+      expect(conflicts.carBay).toHaveLength(1);
     });
 
     it('lists shifts that fall outside the special hours', async () => {

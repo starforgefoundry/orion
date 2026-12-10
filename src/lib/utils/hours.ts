@@ -187,6 +187,17 @@ export function formatPeriods(periods: HoursPeriod[]) {
   return periods.map(formatPeriod).join(', ');
 }
 
+/** Each period closes after it opens, and no two periods share time. */
+export function periodsAreValid(periods: HoursPeriod[]) {
+  return periods.every((period) => period.start < period.end) && !periodsOverlap(periods);
+}
+
+/** Whether any two periods share time. Periods that only touch do not overlap. */
+export function periodsOverlap(periods: HoursPeriod[]) {
+  const sorted = periods.toSorted((a, b) => a.start.localeCompare(b.start));
+  return sorted.some((period, index) => index > 0 && period.start < sorted[index - 1].end);
+}
+
 /** The times that two or more of `periods` cover. */
 export function overlappingPeriods(periods: HoursPeriod[]) {
   return periods.flatMap((first, index) =>

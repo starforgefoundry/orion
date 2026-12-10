@@ -10,7 +10,7 @@ import {
   overrunLineItems,
 } from './car-bay';
 import { SPACE_ZONE } from '$lib/utils/space';
-import { DEFAULT_SPACE_HOURS } from '$lib/utils/hours';
+import { DEFAULT_SPACE_HOURS, HOURS_AREA } from '$lib/utils/hours';
 
 // 2026-10-12 is a Monday.
 const MONDAY = '2026-10-12';
@@ -471,19 +471,40 @@ describe('space hours', () => {
     expect(custom.slotHours(SATURDAY)).toEqual([12, 13, 14, 15, 16, 17]);
   });
 
-  it('uses whole hours from the first open time to the last close time', () => {
+  describe('a day with a closed gap', () => {
     const custom = new CarBayRules(DEFAULT_CAR_BAY_POLICY, {
       weekly: {
         ...DEFAULT_SPACE_HOURS,
         MON: [
           { start: '09:30', end: '12:00' },
-          { start: '13:00', end: '17:30' },
+          { start: '14:00', end: '17:30' },
         ],
       },
       exceptions: [],
     });
 
-    expect(custom.slotHours(MONDAY)).toEqual([10, 11, 12, 13, 14, 15, 16]);
+    it('has whole-hour slots only in the open periods', () => {
+      expect(custom.slotHours(MONDAY)).toEqual([10, 11, 14, 15, 16]);
+    });
+
+    it('rejects a booking that runs into the gap', () => {
+      expect(() =>
+        custom.resolvePeriod(
+          { tier: 'hourly', date: MONDAY, startHour: 10, hours: 3 },
+          SUNDAY_BEFORE,
+          PUBLIC,
+        ),
+      ).toThrow('runs past closing time');
+    });
+
+    it('accepts a booking inside one open period', () => {
+      const period = custom.resolvePeriod(
+        { tier: 'hourly', date: MONDAY, startHour: 14, hours: 3 },
+        SUNDAY_BEFORE,
+        PUBLIC,
+      );
+      expect(period.endAt.toFormat('HH:mm')).toBe('17:00');
+    });
   });
 
   it('has no slots on a holiday and rejects a Full Day that covers it', () => {
@@ -496,6 +517,22 @@ describe('space hours', () => {
     expect(() =>
       custom.resolvePeriod({ tier: 'full_day', date: FRIDAY, days: 2 }, SUNDAY_BEFORE, PUBLIC),
     ).toThrow('closed on one of those days');
+  });
+
+  it('stays closed on a holiday that closes the car bay while the space is open', () => {
+    const custom = new CarBayRules(DEFAULT_CAR_BAY_POLICY, {
+      weekly: DEFAULT_SPACE_HOURS,
+      exceptions: [
+        {
+          ...HOLIDAY,
+          periods: [{ start: '12:00', end: '18:00' }],
+          closedAreas: [HOURS_AREA.CAR_BAY],
+        },
+      ],
+    });
+
+    expect(custom.isClosedOn(SATURDAY)).toBe(true);
+    expect(custom.slotHours(SATURDAY)).toEqual([]);
   });
 });
 

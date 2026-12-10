@@ -1,7 +1,7 @@
 import { schema, type Semester, type ShiftChange, type WeeklyShift } from '$lib/server/db/schema';
 import { BaseRepository } from '$lib/server/repositories/base.repository';
 import type { SemesterView, ShiftChangeView, WeeklyShiftView } from '$lib/utils/shifts';
-import { and, asc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, lt, lte, or, sql } from 'drizzle-orm';
 import type { InferInsertModel } from 'drizzle-orm';
 
 type NewWeeklyShift = InferInsertModel<typeof schema.weeklyShift>;
@@ -123,6 +123,40 @@ export class ShiftRepository extends BaseRepository {
       .select()
       .from(schema.shiftChange)
       .where(and(gte(schema.shiftChange.date, startDate), lte(schema.shiftChange.date, endDate)));
+  }
+
+  /** The change a weekly shift has on one date, if any. */
+  async getChangeOn(weeklyShiftId: string, date: string) {
+    const [row] = await this.db
+      .select()
+      .from(schema.shiftChange)
+      .where(
+        and(eq(schema.shiftChange.weeklyShiftId, weeklyShiftId), eq(schema.shiftChange.date, date)),
+      );
+    return row;
+  }
+
+  async deleteChangeOn(weeklyShiftId: string, date: string) {
+    const [row] = await this.db
+      .delete(schema.shiftChange)
+      .where(
+        and(eq(schema.shiftChange.weeklyShiftId, weeklyShiftId), eq(schema.shiftChange.date, date)),
+      )
+      .returning();
+    return row;
+  }
+
+  /** Removes the changes to a weekly shift on dates it no longer repeats on. */
+  async deleteChangesOutside(weeklyShiftId: string, fromDate: string, untilDate: string) {
+    return await this.db
+      .delete(schema.shiftChange)
+      .where(
+        and(
+          eq(schema.shiftChange.weeklyShiftId, weeklyShiftId),
+          or(lt(schema.shiftChange.date, fromDate), gt(schema.shiftChange.date, untilDate)),
+        ),
+      )
+      .returning();
   }
 
   async getChangeById(id: string) {

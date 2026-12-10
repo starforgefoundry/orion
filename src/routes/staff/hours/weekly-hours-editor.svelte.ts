@@ -1,6 +1,12 @@
 import { submitWithToast } from '$lib/frontend/form-submit';
 import { setWeeklyHours } from '$lib/remotes/endpoints/hours.remote';
-import { WEEKDAYS, type HoursPeriod, type Weekday, type WeeklyHours } from '$lib/utils/hours';
+import {
+  periodsAreValid,
+  WEEKDAYS,
+  type HoursPeriod,
+  type Weekday,
+  type WeeklyHours,
+} from '$lib/utils/hours';
 
 const DEFAULT_PERIOD: HoursPeriod = { start: '10:00', end: '18:00' };
 
@@ -18,9 +24,7 @@ export class WeeklyHoursEditor {
 
   isDirty = $derived(JSON.stringify(this.weekly) !== JSON.stringify(this.#saved));
 
-  isValid = $derived(
-    WEEKDAYS.every((day) => this.periods(day).every((period) => period.start < period.end)),
-  );
+  isValid = $derived(WEEKDAYS.every((day) => periodsAreValid(this.periods(day))));
 
   periods(day: Weekday) {
     return this.weekly?.[day] ?? [];

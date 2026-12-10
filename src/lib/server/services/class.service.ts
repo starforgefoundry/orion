@@ -298,8 +298,20 @@ export class ClassService extends BaseService {
   }
 
   async getInstancesForCatalog(classId: string) {
-    const instances = await this.classRepository.getScheduledInstances(classId);
-    return (await this.withSeatCounts(instances)).map(toPublicInstance);
+    const [instances, exceptions] = await Promise.all([
+      this.classRepository.getScheduledInstances(classId),
+      this.hoursRepository.getExceptionsFrom(spaceDate(DateTime.now())),
+    ]);
+    const open = instances.filter(
+      (instance) => !areaClosure(exceptions, instance.date, HOURS_AREA.CLASSES),
+    );
+    return (await this.withSeatCounts(open)).map(toPublicInstance);
+  }
+
+  /** Holiday hours that close classes stop every new booking on that date. */
+  private async assertClassesOpen(date: string) {
+    const closure = await this.hoursRepository.getAreaClosure(HOURS_AREA.CLASSES, date);
+    if (closure) throw new UserError(closureMessage(closure));
   }
 
   async getInstanceDetail(instanceId: string) {
@@ -327,8 +339,7 @@ export class ClassService extends BaseService {
     );
     const catalog = instance.catalog;
     if (!catalog) throw new NotFoundError(CLASS_NOT_FOUND_MESSAGE);
-    const closure = await this.hoursRepository.getAreaClosure(HOURS_AREA.CLASSES, instance.date);
-    if (closure) throw new UserError(closureMessage(closure));
+    await this.assertClassesOpen(instance.date);
 
     await this.assertSeatsAvailable(instance, dto.quantity);
 
@@ -464,6 +475,7 @@ export class ClassService extends BaseService {
     );
     if (target.classId !== booking.instance?.classId)
       throw new UserError('Bookings can only move to a session of the same class');
+    await this.assertClassesOpen(target.date);
 
     const targetBookings = await this.classRepository.getConfirmedBookingsForInstance(target.id);
     const customerEmail = booking.customerEmail.toLowerCase();
@@ -505,6 +517,7 @@ export class ClassService extends BaseService {
 
   async manualBookClass(dto: ManualBookClassDto) {
     const instance = requireScheduled(await this.classRepository.getInstanceById(dto.instanceId));
+    await this.assertClassesOpen(instance.date);
     await this.assertSeatsAvailable(instance, dto.quantity);
 
     const customer = await this.memberRepository.customerColumns(dto);

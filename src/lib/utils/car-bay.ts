@@ -7,7 +7,9 @@ import type { carBayPolicyDto, carBayRatesDto } from '../remotes/dtos/settings.d
 import { DateTime } from 'luxon';
 import type * as v from 'valibot';
 import {
+  areaClosure,
   dayHours,
+  HOURS_AREA,
   DEFAULT_SPACE_HOURS,
   MINUTES_PER_HOUR,
   timeToMinutes,
@@ -159,14 +161,26 @@ export type SpaceHoursView = { weekly: WeeklyHours; exceptions: HoursException[]
 
 const DEFAULT_HOURS: SpaceHoursView = { weekly: DEFAULT_SPACE_HOURS, exceptions: [] };
 
+const PAST_CLOSING_MESSAGE = 'The booking runs past closing time';
+
+/** Each open period in whole hours: a :30 open rounds up and a :30 close rounds down. */
+function bayRanges(periods: HoursPeriod[]) {
+  return periods
+    .map((period) => ({
+      openHour: Math.ceil(timeToMinutes(period.start) / MINUTES_PER_HOUR),
+      closeHour: Math.floor(timeToMinutes(period.end) / MINUTES_PER_HOUR),
+    }))
+    .filter(({ openHour, closeHour }) => closeHour > openHour);
+}
+
 /** Bay slots are whole hours, so a :30 open rounds up and a :30 close rounds down. */
 function bayHours(periods: HoursPeriod[]) {
-  if (periods.length === 0) return null;
-  const opens = periods.map((period) => timeToMinutes(period.start));
-  const closes = periods.map((period) => timeToMinutes(period.end));
-  const openHour = Math.ceil(Math.min(...opens) / MINUTES_PER_HOUR);
-  const closeHour = Math.floor(Math.max(...closes) / MINUTES_PER_HOUR);
-  return closeHour > openHour ? { openHour, closeHour } : null;
+  const ranges = bayRanges(periods);
+  if (ranges.length === 0) return null;
+  return {
+    openHour: Math.min(...ranges.map((range) => range.openHour)),
+    closeHour: Math.max(...ranges.map((range) => range.closeHour)),
+  };
 }
 
 export class CarBayRules {
@@ -200,7 +214,13 @@ export class CarBayRules {
   }
 
   #hoursOn(date: string) {
-    return bayHours(dayHours(this.hours.weekly, this.hours.exceptions, date).periods);
+    return bayHours(this.#periodsOn(date));
+  }
+
+  /** A holiday that closes the bay leaves it closed even when the space is open. */
+  #periodsOn(date: string) {
+    if (areaClosure(this.hours.exceptions, date, HOURS_AREA.CAR_BAY)) return [];
+    return dayHours(this.hours.weekly, this.hours.exceptions, date).periods;
   }
 
   /** On a closed day the window is empty: it opens and closes at the same time. */
@@ -214,23 +234,44 @@ export class CarBayRules {
     };
   }
 
+  /** The whole-hour open periods on a day. A day can have a closed gap between them. */
+  #rangesOn(date: string) {
+    return bayRanges(this.#periodsOn(date));
+  }
+
   slotHours(date: string) {
-    const { open, close } = this.openWindow(date);
-    return Array.from({ length: close.hour - open.hour }, (_, i) => open.hour + i);
+    return this.#rangesOn(date).flatMap(({ openHour, closeHour }) =>
+      Array.from({ length: closeHour - openHour }, (_, i) => openHour + i),
+    );
+  }
+
+  #rangeAt(date: string, startHour: number) {
+    return this.#rangesOn(date).find(
+      ({ openHour, closeHour }) => startHour >= openHour && startHour < closeHour,
+    );
   }
 
   #startOfSlot(date: string, startHour: number) {
-    const { open, close } = this.openWindow(date);
-    if (!Number.isInteger(startHour) || startHour < open.hour || startHour >= close.hour) {
+    if (!Number.isInteger(startHour) || !this.#rangeAt(date, startHour)) {
       throw new CarBayRuleError('The bay is closed at that time');
     }
-    return open.set({ hour: startHour });
+    return day(date).set({ hour: startHour });
+  }
+
+  /** A Quick Job or Hourly booking must end before the open period it starts in closes. */
+  #assertInOnePeriod(date: string, startHour: number, endAt: DateTime) {
+    const range = this.#rangeAt(date, startHour);
+    if (!range || endAt > day(date).set({ hour: range.closeHour })) {
+      throw new CarBayRuleError(PAST_CLOSING_MESSAGE);
+    }
   }
 
   #periodFor(request: CarBayRequest): CarBayPeriod {
     if (request.tier === CAR_BAY_TIER.QUICK_JOB) {
       const startAt = this.#startOfSlot(request.date, request.startHour);
-      return { startAt, endAt: startAt.plus({ minutes: this.policy.quickJobMinutes }) };
+      const endAt = startAt.plus({ minutes: this.policy.quickJobMinutes });
+      this.#assertInOnePeriod(request.date, request.startHour, endAt);
+      return { startAt, endAt };
     }
 
     if (request.tier === CAR_BAY_TIER.HOURLY) {
@@ -243,7 +284,9 @@ export class CarBayRules {
         );
       }
       const startAt = this.#startOfSlot(request.date, request.startHour);
-      return { startAt, endAt: startAt.plus({ hours: request.hours }) };
+      const endAt = startAt.plus({ hours: request.hours });
+      this.#assertInOnePeriod(request.date, request.startHour, endAt);
+      return { startAt, endAt };
     }
 
     const maxDays = this.policy.fullDayMaxDays;
@@ -268,7 +311,7 @@ export class CarBayRules {
         : request.date;
 
     if (period.endAt > this.openWindow(lastDate).close) {
-      throw new CarBayRuleError('The booking runs past closing time');
+      throw new CarBayRuleError(PAST_CLOSING_MESSAGE);
     }
 
     const latestStart =

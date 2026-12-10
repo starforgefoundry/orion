@@ -21,8 +21,8 @@ import { DEFAULT_SPACE_HOURS, type WeeklyHours } from '$lib/utils/hours';
 import { eq } from 'drizzle-orm';
 import type * as v from 'valibot';
 
-/** Google calendars that Orion owns for everyone, not for one person. */
-type SharedCalendars = { staffScheduleId: string; hoursId: string };
+/** A Google calendar that Orion owns for everyone. Empty until someone first asks for it. */
+type SharedCalendar = { calendarId: string };
 
 export type SettingsMap = {
   printRequest: v.InferOutput<typeof printRequestSettings>;
@@ -38,7 +38,8 @@ export type SettingsMap = {
   printMaterialTypeOrder: MaterialTypeOrderDto;
   spaceHours: WeeklyHours;
   squareHoursSync: SquareHoursSyncStatus;
-  sharedCalendars: SharedCalendars;
+  staffScheduleCalendar: SharedCalendar;
+  hoursCalendar: SharedCalendar;
 };
 
 const defaults: SettingsMap = {
@@ -77,7 +78,8 @@ const defaults: SettingsMap = {
   },
   spaceHours: DEFAULT_SPACE_HOURS,
   squareHoursSync: { syncedAt: '', ok: true, message: '' },
-  sharedCalendars: { staffScheduleId: '', hoursId: '' },
+  staffScheduleCalendar: { calendarId: '' },
+  hoursCalendar: { calendarId: '' },
 };
 
 export class SettingsRepository extends BaseRepository {

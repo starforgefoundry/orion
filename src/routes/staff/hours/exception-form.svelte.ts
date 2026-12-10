@@ -4,6 +4,7 @@ import type { ClosureConflicts } from '$lib/remotes/dtos/hours.dto';
 import { getClosureConflicts, saveHoursException } from '$lib/remotes/endpoints/hours.remote';
 import {
   HOURS_AREA,
+  periodsAreValid,
   type HoursArea,
   type HoursException,
   type HoursPeriod,
@@ -49,7 +50,7 @@ export class HoursExceptionForm {
     this.name.trim() !== '' &&
       this.startDate !== '' &&
       this.endDate >= this.startDate &&
-      (this.mode === DAY_MODE.CLOSED || this.periods.every((period) => period.start < period.end)),
+      (this.mode === DAY_MODE.CLOSED || periodsAreValid(this.periods)),
   );
 
   setStartDate(date: string) {

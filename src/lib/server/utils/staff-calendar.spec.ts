@@ -46,7 +46,7 @@ describe(StaffCalendarSync.name, () => {
       factory.user({ email: STAFF_EMAIL, name: 'Alex', googleCalendarId: PERSONAL_CALENDAR }),
     );
     stubSettings(mocks.settingsRepository, {
-      sharedCalendars: { staffScheduleId: TEAM_CALENDAR, hoursId: '' },
+      staffScheduleCalendar: { calendarId: TEAM_CALENDAR },
     });
     mocks.shiftRepository.getWeeklyShiftById.mockResolvedValue(shift);
     mocks.shiftRepository.getChangesForWeeklyShifts.mockResolvedValue([dayOff]);
@@ -78,6 +78,20 @@ describe(StaffCalendarSync.name, () => {
     await sut.syncWeeklyShift(SHIFT_ID);
 
     expect(mocks.googleCalendarRepository.deleteEvent).toHaveBeenCalledTimes(2);
+  });
+
+  it('puts shifts a person took through a swap on their new calendar', async () => {
+    const swap = { ...dayOff, isRemoved: false };
+    mocks.googleCalendarRepository.renameCalendar.mockResolvedValue();
+    mocks.shiftRepository.getWeeklyShiftsForStaff.mockResolvedValue([]);
+    mocks.shiftRepository.getChangesForStaff.mockResolvedValue([swap]);
+
+    await sut.backfillPerson(
+      factory.user({ email: STAFF_EMAIL, name: 'Alex', googleCalendarId: PERSONAL_CALENDAR }),
+    );
+
+    const written = mocks.googleCalendarRepository.putEvent.mock.calls.map(([, , event]) => event);
+    expect(written).toContainEqual(expect.objectContaining({ summary: 'Alex shift (one time)' }));
   });
 
   it('does nothing when Google Calendar is not set up', async () => {

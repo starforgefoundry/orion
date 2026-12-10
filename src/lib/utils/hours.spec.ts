@@ -7,6 +7,7 @@ import {
   formatPeriodShort,
   HOURS_AREA,
   overlappingPeriods,
+  periodsAreValid,
   uncoveredPeriods,
   type HoursException,
 } from './hours';
@@ -82,6 +83,30 @@ describe('overlappingPeriods', () => {
         { start: '18:00', end: '21:00' },
       ]),
     ).toEqual([{ start: '18:00', end: '19:00' }]);
+  });
+});
+
+describe('periodsAreValid', () => {
+  it('accepts periods that only touch', () => {
+    expect(
+      periodsAreValid([
+        { start: '09:00', end: '12:00' },
+        { start: '12:00', end: '17:00' },
+      ]),
+    ).toBe(true);
+  });
+
+  it('rejects periods that overlap, in any order', () => {
+    expect(
+      periodsAreValid([
+        { start: '14:00', end: '18:00' },
+        { start: '09:00', end: '15:00' },
+      ]),
+    ).toBe(false);
+  });
+
+  it('rejects a period that closes before it opens', () => {
+    expect(periodsAreValid([{ start: '18:00', end: '09:00' }])).toBe(false);
   });
 });
 

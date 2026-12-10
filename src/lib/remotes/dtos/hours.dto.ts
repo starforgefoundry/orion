@@ -1,5 +1,5 @@
 import { enumValues } from '$lib/utils/enum';
-import { HOURS_AREA, WEEKDAYS } from '$lib/utils/hours';
+import { HOURS_AREA, periodsOverlap, WEEKDAYS } from '$lib/utils/hours';
 import * as v from 'valibot';
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -13,7 +13,10 @@ export const hoursPeriodDto = v.pipe(
   v.check((period) => period.start < period.end, 'The close time must be after the open time'),
 );
 
-const periodsDto = v.array(hoursPeriodDto);
+const periodsDto = v.pipe(
+  v.array(hoursPeriodDto),
+  v.check((periods) => !periodsOverlap(periods), 'Open times on one day cannot overlap'),
+);
 
 export const weeklyHoursDto = v.object(
   Object.fromEntries(WEEKDAYS.map((day) => [day, periodsDto])) as Record<

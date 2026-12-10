@@ -341,6 +341,15 @@ describe(ClassService.name, () => {
       mocks.classRepository.getConfirmedBookingsForInstance.mockResolvedValue([]);
     });
 
+    it('rejects a move to a day that holiday hours close to classes', async () => {
+      stubBooking();
+      stubTarget();
+      mocks.hoursRepository.getAreaClosure.mockResolvedValue(factory.hoursException());
+
+      await expect(sut.rescheduleBooking(dto)).rejects.toThrow('Closed for Winter Break');
+      expect(mocks.classRepository.updateBooking).not.toHaveBeenCalled();
+    });
+
     it('should move the booking without touching its payment', async () => {
       stubBooking({}, factory.paidPayment({ id: PAYMENT_ID, total: 5000 }));
       stubTarget();

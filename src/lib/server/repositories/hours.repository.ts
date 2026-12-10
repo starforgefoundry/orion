@@ -1,9 +1,13 @@
 import { schema, type HoursExceptionRow } from '$lib/server/db/schema';
 import { BaseRepository } from '$lib/server/repositories/base.repository';
 import { areaClosure, type HoursArea, type HoursException } from '$lib/utils/hours';
-import { and, asc, eq, gte, lte } from 'drizzle-orm';
+import { and, asc, eq, gte, lte, ne, sql } from 'drizzle-orm';
+import { ConflictError } from '$lib/errors';
 
 type ExceptionFields = Omit<HoursException, 'id'>;
+
+/** A Postgres advisory lock id, any number that no other code uses. */
+const EXCEPTION_WRITE_LOCK = 2026_12_10;
 
 function toException(row: HoursExceptionRow): HoursException {
   const { id, name, startDate, endDate, periods, closedAreas } = row;
@@ -49,21 +53,46 @@ export class HoursRepository extends BaseRepository {
     return row ? toException(row) : undefined;
   }
 
-  async createException(fields: ExceptionFields, createdByEmail: string) {
-    const [row] = await this.db
-      .insert(schema.hoursException)
-      .values({ ...fields, createdByEmail })
-      .returning();
-    return toException(row);
-  }
+  /**
+   * Creates the exception, or updates it when `id` is set, unless its dates overlap another one.
+   * The lock stops two saves from both passing the overlap check before either one writes.
+   */
+  async saveExceptionAlone(
+    id: string | undefined,
+    fields: ExceptionFields,
+    createdByEmail: string,
+  ) {
+    return await this.db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(${EXCEPTION_WRITE_LOCK})`);
+      const [overlapping] = await tx
+        .select({ name: schema.hoursException.name })
+        .from(schema.hoursException)
+        .where(
+          and(
+            lte(schema.hoursException.startDate, fields.endDate),
+            gte(schema.hoursException.endDate, fields.startDate),
+            id ? ne(schema.hoursException.id, id) : undefined,
+          ),
+        )
+        .limit(1);
+      if (overlapping) {
+        throw new ConflictError(
+          `These dates overlap ${overlapping.name}. Change that one instead.`,
+        );
+      }
 
-  async updateException(id: string, fields: ExceptionFields) {
-    const [row] = await this.db
-      .update(schema.hoursException)
-      .set(fields)
-      .where(eq(schema.hoursException.id, id))
-      .returning();
-    return row ? toException(row) : undefined;
+      const [row] = id
+        ? await tx
+            .update(schema.hoursException)
+            .set(fields)
+            .where(eq(schema.hoursException.id, id))
+            .returning()
+        : await tx
+            .insert(schema.hoursException)
+            .values({ ...fields, createdByEmail })
+            .returning();
+      return row ? toException(row) : undefined;
+    });
   }
 
   async deleteException(id: string) {

@@ -327,6 +327,20 @@ describe(ClassService.name, () => {
       expect(instance).not.toHaveProperty('teacherEmail');
       expect(instance).not.toHaveProperty('googleEventId');
     });
+
+    it('leaves out sessions on days that holiday hours close to classes', async () => {
+      const teacher = { name: 'Teacher', picture: 'pic.jpg' };
+      mocks.classRepository.getScheduledInstances.mockResolvedValue([
+        { ...factory.classInstance({ id: 'open', date: '2099-01-05' }), teacher },
+        { ...factory.classInstance({ id: 'closed', date: '2099-01-12' }), teacher },
+      ]);
+      mocks.hoursRepository.getExceptionsFrom.mockResolvedValue([factory.hoursException()]);
+      mocks.classRepository.getConfirmedSeatCounts.mockResolvedValue(new Map());
+
+      const instances = await sut.getInstancesForCatalog('cat-1');
+
+      expect(instances.map((instance) => instance.id)).toEqual(['open']);
+    });
   });
 
   describe('getInstanceDetail', () => {

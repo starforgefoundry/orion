@@ -2,9 +2,11 @@ import type { ShiftChange, User, WeeklyShift } from '$lib/server/db/schema';
 import type { GoogleEventBody } from '$lib/server/repositories/google-calendar.repository';
 import type { ServiceRepositories } from '$lib/server/services/base.service';
 import { forEachSettled } from '$lib/server/utils/background';
+import { singleFlight } from '$lib/server/utils/single-flight';
 import { SPACE_NAME, SPACE_ZONE } from '$lib/utils/space';
 import { DateTime } from 'luxon';
 
+const STAFF_SCHEDULE_SETTING = 'staffScheduleCalendar' as const;
 const STAFF_SCHEDULE_SUMMARY = `${SPACE_NAME} Staff Schedule`;
 const STAFF_SCHEDULE_DESCRIPTION = 'All staff shifts. Orion keeps this calendar up to date.';
 
@@ -136,17 +138,19 @@ export class StaffCalendarSync {
 
   /** The shared staff schedule calendar, made the first time someone asks for it. */
   async staffScheduleCalendarId() {
-    const calendars = await this.repositories.settingsRepository.getSetting('sharedCalendars');
-    if (calendars.staffScheduleId) return calendars.staffScheduleId;
+    return await singleFlight(STAFF_SCHEDULE_SETTING, () => this.findOrCreateStaffSchedule());
+  }
+
+  private async findOrCreateStaffSchedule() {
+    const { settingsRepository } = this.repositories;
+    const saved = await settingsRepository.getSetting(STAFF_SCHEDULE_SETTING);
+    if (saved.calendarId) return saved.calendarId;
 
     const staffScheduleId = await this.google.createCalendar(
       STAFF_SCHEDULE_SUMMARY,
       STAFF_SCHEDULE_DESCRIPTION,
     );
-    await this.repositories.settingsRepository.setSetting('sharedCalendars', {
-      ...calendars,
-      staffScheduleId,
-    });
+    await settingsRepository.setSetting(STAFF_SCHEDULE_SETTING, { calendarId: staffScheduleId });
     const today = DateTime.now().setZone(SPACE_ZONE);
     const fromDate = today.toISODate()!;
     const untilDate = today.plus({ years: BACKFILL_YEARS }).toISODate()!;
@@ -164,9 +168,10 @@ export class StaffCalendarSync {
       (shift) => this.syncWeeklyShift(shift.id),
       (shift) => `backfill shift ${shift.id}`,
     );
-    const extras = changes.filter((change) => !change.weeklyShiftId);
+    // A swap can give this person a shift from someone else's weekly shift, so every change counts.
+    const worked = changes.filter((change) => !change.isRemoved);
     await forEachSettled(
-      extras,
+      worked,
       (change) => this.writeChange(change),
       (change) => `backfill shift change ${change.id}`,
     );
@@ -214,9 +219,9 @@ export class StaffCalendarSync {
   private async calendarsFor(staffEmail: string) {
     const [user, shared] = await Promise.all([
       this.repositories.userRepository.getByEmail(staffEmail),
-      this.repositories.settingsRepository.getSetting('sharedCalendars'),
+      this.repositories.settingsRepository.getSetting(STAFF_SCHEDULE_SETTING),
     ]);
-    return [user?.googleCalendarId, shared.staffScheduleId].filter((id): id is string => !!id);
+    return [user?.googleCalendarId, shared.calendarId].filter((id): id is string => !!id);
   }
 
   private async staffName(staffEmail: string) {
