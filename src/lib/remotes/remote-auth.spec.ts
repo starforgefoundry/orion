@@ -32,7 +32,7 @@ const PUBLIC_REMOTES: Record<string, string[]> = {
   ],
   'class.remote.ts': [
     'getCatalogById',
-    'getActiveClasses',
+    'getPublicCatalogs',
     'getClassInstances',
     'bookClass',
     'getBookingByToken',

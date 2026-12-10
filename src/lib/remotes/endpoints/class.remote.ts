@@ -112,9 +112,9 @@ export const getMyCalendarLink = query(
 
 // ── Public ──
 
-export const getActiveClasses = query(
+export const getPublicCatalogs = query(
   exposeUserErrors(async () => {
-    return await classService.getActiveCatalogsWithInstances();
+    return await classService.getAllCatalogs();
   }),
 );
 

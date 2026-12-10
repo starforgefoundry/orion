@@ -1,7 +1,13 @@
 import { SPACE_ZONE } from '$lib/utils/space';
 import { DateTime } from 'luxon';
 import { describe, expect, it } from 'vitest';
-import { classEndsAt, classHasStarted, classStartsAt, weeklyDates } from './classes';
+import {
+  classEndsAt,
+  classHasStarted,
+  classIsBookable,
+  classStartsAt,
+  weeklyDates,
+} from './classes';
 
 const SUNDAY = 0;
 const WEDNESDAY = 3;
@@ -34,6 +40,23 @@ describe(classHasStarted.name, () => {
     const justBeforeInUtc = STARTS_AT.minus({ minutes: 1 }).toUTC();
 
     expect(classHasStarted(CLASS, justBeforeInUtc)).toBe(false);
+  });
+});
+
+describe(classIsBookable.name, () => {
+  const BEFORE_START = STARTS_AT.minus({ minutes: 1 });
+  const OPEN = { ...CLASS, seats: 4, confirmedCount: 3 };
+
+  it('is true before the start with an open seat', () => {
+    expect(classIsBookable(OPEN, BEFORE_START)).toBe(true);
+  });
+
+  it('is false when every seat is taken', () => {
+    expect(classIsBookable({ ...OPEN, confirmedCount: 4 }, BEFORE_START)).toBe(false);
+  });
+
+  it('is false from the start onwards', () => {
+    expect(classIsBookable(OPEN, STARTS_AT)).toBe(false);
   });
 });
 
