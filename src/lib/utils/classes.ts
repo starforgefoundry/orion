@@ -38,6 +38,13 @@ export function classHasStarted(
   return classStartsAt(instance) <= now;
 }
 
+export function classIsBookable(
+  instance: Pick<ClassSchedule, 'date' | 'startTime'> & { seats: number; confirmedCount: number },
+  now: DateTime = DateTime.now(),
+) {
+  return instance.seats > instance.confirmedCount && !classHasStarted(instance, now);
+}
+
 export function formatClassTime(instance: Pick<ClassSchedule, 'date' | 'startTime'>) {
   return classStartsAt(instance).toFormat(CLASS_TIME_FORMAT);
 }

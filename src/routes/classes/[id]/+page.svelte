@@ -11,7 +11,7 @@
   import { modalManager } from '$lib/frontend/modal-manager.svelte';
   import { formatTime } from '$lib/frontend/utils';
   import { getCatalogById, getClassInstances } from '$lib/remotes/endpoints/class.remote';
-  import { classHasStarted } from '$lib/utils/classes';
+  import { classHasStarted, classIsBookable } from '$lib/utils/classes';
   import { DateTime } from 'luxon';
   import BookingModal from './BookingModal.svelte';
 
@@ -87,46 +87,52 @@
               </div>
             {/snippet}
             {#snippet children(instances)}
-              <CalendarGrid {instances}>
-                {#snippet dayContent({ instances: dayInstances, isCurrentMonth })}
-                  {#if dayInstances.length > 0 && isCurrentMonth}
-                    <div class="flex flex-col gap-1.5">
-                      {#each dayInstances as inst (inst.id)}
-                        {@const spotsLeft = inst.seats - inst.confirmedCount}
-                        {@const isPast = classHasStarted(inst, now)}
-                        {@const isAvailable = spotsLeft > 0 && !isPast}
-                        <div
-                          class={cn(
-                            'flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md p-1.5 text-xs',
-                            isPast
-                              ? 'bg-muted text-muted-foreground'
-                              : isAvailable
-                                ? 'bg-success/15 text-success'
-                                : 'bg-destructive/15 text-destructive',
-                          )}
-                        >
-                          <div class="min-w-0 flex-1">
-                            <div class="text-sm font-medium">{formatTime(inst.startTime)}</div>
-                            <div class="opacity-80">
-                              {isPast ? '(past)' : `(${spotsLeft} spots)`}
+              {#if !instances.some((inst) => classIsBookable(inst, now))}
+                <p class="p-6 text-center text-sm text-muted-foreground">
+                  No upcoming dates are available for this class. Check back later.
+                </p>
+              {:else}
+                <CalendarGrid {instances}>
+                  {#snippet dayContent({ instances: dayInstances, isCurrentMonth })}
+                    {#if dayInstances.length > 0 && isCurrentMonth}
+                      <div class="flex flex-col gap-1.5">
+                        {#each dayInstances as inst (inst.id)}
+                          {@const spotsLeft = inst.seats - inst.confirmedCount}
+                          {@const isPast = classHasStarted(inst, now)}
+                          {@const isAvailable = classIsBookable(inst, now)}
+                          <div
+                            class={cn(
+                              'flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md p-1.5 text-xs',
+                              isPast
+                                ? 'bg-muted text-muted-foreground'
+                                : isAvailable
+                                  ? 'bg-success/15 text-success'
+                                  : 'bg-destructive/15 text-destructive',
+                            )}
+                          >
+                            <div class="min-w-0 flex-1">
+                              <div class="text-sm font-medium">{formatTime(inst.startTime)}</div>
+                              <div class="opacity-80">
+                                {isPast ? '(past)' : `(${spotsLeft} spots)`}
+                              </div>
                             </div>
+                            {#if isAvailable}
+                              <Button
+                                size="xs"
+                                variant="outline"
+                                class="md:w-full"
+                                onclick={() => bookInstance(inst)}
+                              >
+                                Book
+                              </Button>
+                            {/if}
                           </div>
-                          {#if isAvailable}
-                            <Button
-                              size="xs"
-                              variant="outline"
-                              class="md:w-full"
-                              onclick={() => bookInstance(inst)}
-                            >
-                              Book
-                            </Button>
-                          {/if}
-                        </div>
-                      {/each}
-                    </div>
-                  {/if}
-                {/snippet}
-              </CalendarGrid>
+                        {/each}
+                      </div>
+                    {/if}
+                  {/snippet}
+                </CalendarGrid>
+              {/if}
             {/snippet}
           </QueryState>
         </Section>

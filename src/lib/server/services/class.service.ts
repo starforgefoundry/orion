@@ -176,27 +176,6 @@ export class ClassService extends BaseService {
     return await this.classRepository.getAllCatalogs();
   }
 
-  async getActiveCatalogsWithInstances() {
-    const today = spaceDate(DateTime.now());
-    const [catalogs, scheduled, exceptions] = await Promise.all([
-      this.classRepository.getAllCatalogs(),
-      this.classRepository.getScheduledInstances(),
-      this.hoursRepository.getExceptionsFrom(today),
-    ]);
-    const bookable = scheduled.filter(
-      (instance) =>
-        instance.date >= today && !areaClosure(exceptions, instance.date, HOURS_AREA.CLASSES),
-    );
-    const upcoming = (await this.withSeatCounts(bookable)).map(toPublicInstance);
-
-    return catalogs
-      .map((catalog) => ({
-        ...catalog,
-        instances: upcoming.filter((instance) => instance.classId === catalog.id),
-      }))
-      .filter((catalog) => catalog.instances.length > 0);
-  }
-
   private async withSeatCounts<T extends Pick<ClassInstance, 'id'>>(instances: T[]) {
     const counts = await this.classRepository.getConfirmedSeatCounts(instances.map((i) => i.id));
     return instances.map((instance) => ({

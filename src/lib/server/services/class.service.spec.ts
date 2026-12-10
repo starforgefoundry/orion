@@ -1,7 +1,5 @@
-import { SPACE_ZONE, spaceDate } from '$lib/utils/space';
 import { factory } from '$test/factory';
 import { newTestService, type ServiceMocks } from '$test/utils';
-import { DateTime } from 'luxon';
 import { refundPayment } from '$lib/server/utils/payment';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,7 +7,6 @@ vi.mock('$lib/server/utils/payment', { spy: true });
 import { ClassRefundError, ClassService } from './class.service';
 
 const PAYMENT_ID = 'payment-1';
-const NOW = DateTime.fromISO('2026-10-12T09:00', { zone: SPACE_ZONE });
 
 describe(ClassService.name, () => {
   let sut: ClassService;
@@ -60,57 +57,6 @@ describe(ClassService.name, () => {
       expect(mocks.classRepository.updateCatalog).toHaveBeenCalledWith('cat-1', {
         photoUrl: 'https://s3/photo.jpg',
       });
-    });
-  });
-
-  describe('getActiveCatalogsWithInstances', () => {
-    beforeEach(() => {
-      vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(NOW.toJSDate());
-    });
-
-    it('should return active catalogs with future instances and booking counts', async () => {
-      const catalog = factory.classCatalog({ name: 'Pottery' });
-      const other = factory.classCatalog({ name: 'Welding' });
-      mocks.classRepository.getAllCatalogs.mockResolvedValue([catalog, other]);
-      mocks.classRepository.getScheduledInstances.mockResolvedValue([
-        {
-          ...factory.classInstance({ id: 'a', classId: catalog.id, date: '2099-12-01' }),
-          teacher: null,
-        },
-        {
-          ...factory.classInstance({ id: 'b', classId: catalog.id, date: '2099-12-08' }),
-          teacher: null,
-        },
-        {
-          ...factory.classInstance({ id: 'c', classId: other.id, date: '2099-12-08' }),
-          teacher: null,
-        },
-      ]);
-      mocks.classRepository.getConfirmedSeatCounts.mockResolvedValue(new Map([['a', 3]]));
-
-      const result = await sut.getActiveCatalogsWithInstances();
-
-      expect(mocks.classRepository.getConfirmedSeatCounts).toHaveBeenCalledOnce();
-      expect(result).toHaveLength(2);
-      expect(result[0].instances.map((i) => [i.id, i.confirmedCount])).toEqual([
-        ['a', 3],
-        ['b', 0],
-      ]);
-      expect(result[1].instances.map((i) => i.id)).toEqual(['c']);
-    });
-
-    it('should exclude catalogs with no future instances', async () => {
-      const yesterday = spaceDate(NOW.minus({ days: 1 }));
-      mocks.classRepository.getAllCatalogs.mockResolvedValue([factory.classCatalog()]);
-      mocks.classRepository.getScheduledInstances.mockResolvedValue([
-        { ...factory.classInstance({ date: yesterday }), teacher: null },
-      ]);
-      mocks.classRepository.getConfirmedSeatCounts.mockResolvedValue(new Map());
-
-      const result = await sut.getActiveCatalogsWithInstances();
-
-      expect(result).toHaveLength(0);
     });
   });
 
