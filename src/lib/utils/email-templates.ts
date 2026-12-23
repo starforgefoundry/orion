@@ -246,6 +246,16 @@ export const EMAIL_TEMPLATE_DEFINITIONS = {
       ...PASS_LINKS,
     },
   },
+  guest_pass: {
+    name: 'Guest Pass',
+    description: 'Sent to a guest when a member gives them a free day pass.',
+    group: EMAIL_TEMPLATE_GROUP.MEMBERS,
+    variables: {
+      guestName: { description: 'Name of the guest', example: 'Jane Doe' },
+      hostName: { description: 'Name of the member who invited them', example: 'Sam Smith' },
+      ...PASS_LINKS,
+    },
+  },
   organization_balance: {
     name: 'Organization Balance Due',
     description: "Sent when staff request payment for an organization's outstanding balance.",

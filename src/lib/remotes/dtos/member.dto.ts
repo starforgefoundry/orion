@@ -46,6 +46,10 @@ export const cancelMemberSubscriptionDto = v.object({
 
 export type CancelMemberSubscriptionDto = v.InferOutput<typeof cancelMemberSubscriptionDto>;
 
+export const guestPassDto = v.object({ hostMemberId: v.string(), passId: v.string() });
+
+export type GuestPassDto = v.InferOutput<typeof guestPassDto>;
+
 export const sendMemberOnboardingsDto = v.pipe(
   v.array(v.string()),
   v.minLength(1),

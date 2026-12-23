@@ -13,13 +13,20 @@ import {
   type AdmittedBasis,
   type KioskCheckInResult,
   type KioskDenialReason,
+  type KioskGuestPassDto,
   type KioskPairingDto,
   type KioskWaiverDto,
 } from '$lib/remotes/dtos/kiosk.dto';
+import { ConflictError } from '$lib/errors';
 import type { DayPass, Member } from '$lib/server/db/schema';
 import type { BookingPass, IssuedPass } from '$lib/server/repositories/pass.repository';
 import { BaseService } from '$lib/server/services/base.service';
-import { resolveAccess, type MemberAccessContext } from '$lib/server/utils/member-access';
+import {
+  paidCycleEndDate,
+  resolveAccess,
+  type MemberAccessContext,
+} from '$lib/server/utils/member-access';
+import { sendGuestPass } from '$lib/server/utils/member-notification';
 import { spaceDate } from '$lib/utils/space';
 import { passTokenFromScan } from '$lib/server/utils/member-links';
 import { CAR_BAY_STATUS, CAR_BAY_TIER_NAMES } from '$lib/utils/car-bay';
@@ -29,6 +36,10 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { DateTime } from 'luxon';
 
 const DEVICE_TOKEN_BYTES = 32;
+
+export const HOST_NOT_PAYING = 'Guest passes need a paid membership';
+export const GUEST_IS_A_MEMBER = 'Your guest already has a membership';
+export const GUEST_PASS_USED = 'You have no guest pass left';
 
 type PassVerdict =
   | { admitted: true; basis: AdmittedBasis; detail?: string; dayPassToUse?: DayPass }
@@ -137,6 +148,36 @@ export class KioskService extends BaseService {
     return await this.admit(pass, member, now);
   }
 
+  async giveGuestPass(dto: KioskGuestPassDto, now = DateTime.now()) {
+    const pass = await this.passRepository.getByToken(dto.hostPassToken);
+    const context =
+      pass?.kind === PASS_KIND.MEMBERSHIP
+        ? await this.memberRepository.getAccessContext(pass.member.id)
+        : undefined;
+    const cycleEndDate = context && paidCycleEndDate(context, now);
+    if (!cycleEndDate) throw new ConflictError(HOST_NOT_PAYING);
+    if (await this.memberRepository.hasMembership(dto.email, now)) {
+      throw new ConflictError(GUEST_IS_A_MEMBER);
+    }
+
+    const guest = await this.memberRepository.upsertByEmail(dto.name, dto.email);
+    const dayPass = await this.dayPassRepository.createForGuest(
+      guest.id,
+      context.member.id,
+      cycleEndDate,
+      now,
+    );
+    if (!dayPass) throw new ConflictError(GUEST_PASS_USED);
+
+    try {
+      await sendGuestPass(this, guest, context.member, dayPass);
+    } catch (error) {
+      // The guest never got the pass, so the member keeps it for another try.
+      await this.dayPassRepository.deleteUnused(dayPass.id);
+      throw error;
+    }
+  }
+
   /** Bookings from before passes existed get their member on first scan. */
   private async holder(pass: IssuedPass): Promise<Member> {
     if (!isBookingPass(pass)) return pass.member;
@@ -180,11 +221,16 @@ export class KioskService extends BaseService {
     }
 
     await this.visitRepository.recordAdmission(visit, verdict.dayPassToUse, spaceDate(now));
+    const cycleEndDate =
+      pass.kind === PASS_KIND.MEMBERSHIP ? paidCycleEndDate(context, now) : undefined;
+    const canInviteGuest =
+      cycleEndDate && (await this.dayPassRepository.canGiveGuestPass(member.id, cycleEndDate));
     return {
       status: KIOSK_CHECK_IN_STATUS.ADMITTED,
       name: member.name,
       basis: verdict.basis,
       ...(verdict.detail && { detail: verdict.detail }),
+      ...(canInviteGuest && { hostPassToken: pass.passToken }),
     };
   }
 }

@@ -3,6 +3,7 @@
   import { getKioskStatus } from '$lib/remotes/endpoints/kiosk.remote';
   import { onDestroy } from 'svelte';
   import { KIOSK_SCREEN, KioskSession } from './kiosk-session.svelte';
+  import KioskGuestPass from './KioskGuestPass.svelte';
   import KioskPairing from './KioskPairing.svelte';
   import KioskPassEmail from './KioskPassEmail.svelte';
   import KioskPassEmailSent from './KioskPassEmailSent.svelte';
@@ -35,8 +36,10 @@
   />
 {:else if kiosk.screen === KIOSK_SCREEN.PASS_EMAIL && kiosk.passEmailRequestId}
   <KioskPassEmail {kiosk} requestId={kiosk.passEmailRequestId} />
+{:else if kiosk.screen === KIOSK_SCREEN.GUEST_PASS && kiosk.hostPassToken}
+  <KioskGuestPass {kiosk} hostPassToken={kiosk.hostPassToken} />
 {:else if kiosk.screen === KIOSK_SCREEN.PASS_EMAIL_SENT}
-  <KioskPassEmailSent onDismiss={() => kiosk.reset()} />
+  <KioskPassEmailSent guestEmail={kiosk.guestEmail} onDismiss={() => kiosk.reset()} />
 {:else}
   <KioskScanner
     checking={kiosk.screen === KIOSK_SCREEN.CHECKING}
@@ -46,7 +49,11 @@
   />
   {#if kiosk.screen === KIOSK_SCREEN.RESULT && kiosk.result}
     <div class="absolute inset-0">
-      <KioskResult result={kiosk.result} onDismiss={() => kiosk.reset()} />
+      <KioskResult
+        result={kiosk.result}
+        onDismiss={() => kiosk.reset()}
+        onInviteGuest={(hostPassToken) => kiosk.inviteGuest(hostPassToken)}
+      />
     </div>
   {/if}
 {/if}

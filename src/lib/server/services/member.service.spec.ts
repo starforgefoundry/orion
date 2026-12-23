@@ -4,11 +4,17 @@ import { factory } from '$test/factory';
 import { memberAccessContext, organizationAccess } from '$test/factory/member-access';
 import { newTestService, type ServiceMocks } from '$test/utils';
 import { DateTime } from 'luxon';
-import { sendOnboarding } from '$lib/server/utils/member-notification';
+import { sendGuestPass, sendOnboarding } from '$lib/server/utils/member-notification';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/server/utils/member-notification', { spy: true });
-import { MEMBER_NOT_FOUND, MemberService, SUBSCRIPTION_NOT_FOUND } from './member.service';
+import {
+  GUEST_PASS_ALREADY_USED,
+  GUEST_PASS_NOT_FOUND,
+  MEMBER_NOT_FOUND,
+  MemberService,
+  SUBSCRIPTION_NOT_FOUND,
+} from './member.service';
 
 const member = factory.member({ name: 'Ada' });
 const subscription = factory.memberSubscription({
@@ -23,6 +29,40 @@ describe(MemberService.name, () => {
 
   beforeEach(() => {
     ({ sut, mocks } = newTestService(MemberService));
+  });
+
+  describe('guest passes', () => {
+    const guest = factory.member({ name: 'Grace' });
+    const dayPass = factory.dayPass({ memberId: guest.id, hostMemberId: member.id });
+    const dto = { hostMemberId: member.id, passId: dayPass.id };
+
+    beforeEach(() => {
+      mocks.dayPassRepository.listGivenByMember.mockResolvedValue([{ dayPass, guest }]);
+    });
+
+    it('resends the same pass to the guest', async () => {
+      mocks.memberRepository.getById.mockResolvedValue(member);
+      vi.mocked(sendGuestPass).mockReset().mockResolvedValue();
+
+      await sut.resendGuestPass(dto);
+
+      expect(sendGuestPass).toHaveBeenCalledExactlyOnceWith(sut, guest, member, dayPass);
+    });
+
+    it('refuses to cancel or resend a used pass', async () => {
+      mocks.dayPassRepository.listGivenByMember.mockResolvedValue([
+        { dayPass: { ...dayPass, usedDate: '2026-10-20' }, guest },
+      ]);
+
+      await expect(sut.cancelGuestPass(dto)).rejects.toThrow(GUEST_PASS_ALREADY_USED);
+      await expect(sut.resendGuestPass(dto)).rejects.toThrow(GUEST_PASS_ALREADY_USED);
+    });
+
+    it('cancels only passes this member gave', async () => {
+      await expect(sut.cancelGuestPass({ ...dto, passId: 'purchased' })).rejects.toThrow(
+        GUEST_PASS_NOT_FOUND,
+      );
+    });
   });
 
   describe('listMembers', () => {
@@ -84,6 +124,7 @@ describe(MemberService.name, () => {
       mocks.memberRepository.getLatestWaiver.mockResolvedValue(waiver);
       mocks.memberSubscriptionRepository.listByMember.mockResolvedValue([]);
       mocks.dayPassRepository.listByMember.mockResolvedValue([]);
+      mocks.dayPassRepository.listGivenByMember.mockResolvedValue([]);
       mocks.memberEmailRepository.listByMember.mockResolvedValue([]);
 
       const detail = await sut.getMemberDetail(member.id);

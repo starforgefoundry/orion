@@ -2,10 +2,12 @@
   import MailCheckIcon from '@lucide/svelte/icons/mail-check';
 
   interface Props {
+    /** Set when a member sent a guest pass, instead of asking for their own pass. */
+    guestEmail: string | null;
     onDismiss: () => void;
   }
 
-  let { onDismiss }: Props = $props();
+  let { guestEmail, onDismiss }: Props = $props();
 </script>
 
 <button
@@ -14,8 +16,12 @@
   onclick={onDismiss}
 >
   <MailCheckIcon class="size-40 text-primary" />
-  <h1 class="text-6xl font-semibold">Check your inbox</h1>
+  <h1 class="text-6xl font-semibold">{guestEmail ? 'Guest pass sent' : 'Check your inbox'}</h1>
   <p class="max-w-3xl text-3xl text-muted-foreground">
-    If that email belongs to an active member, your pass is on its way.
+    {#if guestEmail}
+      We emailed it to {guestEmail}. Your guest scans it here to check in.
+    {:else}
+      If that email belongs to an active member, your pass is on its way.
+    {/if}
   </p>
 </button>

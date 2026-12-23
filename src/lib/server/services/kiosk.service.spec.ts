@@ -6,8 +6,11 @@ import { SPACE_ZONE, spaceDate } from '$lib/utils/space';
 import { factory } from '$test/factory';
 import { newTestService, stubSettings, type ServiceMocks } from '$test/utils';
 import { DateTime } from 'luxon';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { KioskService } from './kiosk.service';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { sendGuestPass } from '$lib/server/utils/member-notification';
+import { GUEST_IS_A_MEMBER, GUEST_PASS_USED, HOST_NOT_PAYING, KioskService } from './kiosk.service';
+
+vi.mock('$lib/server/utils/member-notification', { spy: true });
 
 const NOW = DateTime.fromISO('2026-10-16T15:00:00', { zone: SPACE_ZONE }) as DateTime<true>;
 const TODAY = spaceDate(NOW);
@@ -17,7 +20,9 @@ const member = factory.member({ name: 'Ada Lovelace', email: 'ada@example.com' }
 const activeSubscription = factory.memberSubscription({
   memberId: member.id,
   startDate: '2026-01-01',
+  chargedThroughDate: '2026-10-31',
 });
+const CYCLE_END = '2026-10-31';
 
 function dayPass(overrides: Partial<DayPass> = {}) {
   return factory.dayPass({
@@ -62,6 +67,7 @@ describe(KioskService.name, () => {
     mocks.visitRepository.create.mockResolvedValue(factory.visit({ memberId: member.id }));
     mocks.visitRepository.recordAdmission.mockResolvedValue(factory.visit({ memberId: member.id }));
     mocks.waiverRepository.submit.mockResolvedValue(factory.waiver({ memberId: member.id }));
+    mocks.dayPassRepository.canGiveGuestPass.mockResolvedValue(false);
   });
 
   describe('checkIn', () => {
@@ -139,6 +145,38 @@ describe(KioskService.name, () => {
         undefined,
         TODAY,
       );
+    });
+
+    it('offers a guest pass while the member has one to give', async () => {
+      mocks.memberRepository.getAccessContext.mockResolvedValue(
+        context({ subscriptions: [activeSubscription] }),
+      );
+      mocks.dayPassRepository.canGiveGuestPass.mockResolvedValue(true);
+
+      expect(await sut.checkIn(member.passToken, NOW)).toMatchObject({
+        status: KIOSK_CHECK_IN_STATUS.ADMITTED,
+        hostPassToken: member.passToken,
+      });
+      expect(mocks.dayPassRepository.canGiveGuestPass).toHaveBeenCalledWith(member.id, CYCLE_END);
+    });
+
+    it('does not offer a guest pass to organization members', async () => {
+      mocks.memberRepository.getAccessContext.mockResolvedValue(
+        context({ organizations: [factory.organizationAccess()] }),
+      );
+      mocks.dayPassRepository.canGiveGuestPass.mockResolvedValue(true);
+
+      expect(await sut.checkIn(member.passToken, NOW)).not.toHaveProperty('hostPassToken');
+    });
+
+    it('does not offer a guest pass on a class pass scan', async () => {
+      mocks.passRepository.getByToken.mockResolvedValue(classPass());
+      mocks.memberRepository.getAccessContext.mockResolvedValue(
+        context({ subscriptions: [activeSubscription] }),
+      );
+      mocks.dayPassRepository.canGiveGuestPass.mockResolvedValue(true);
+
+      expect(await sut.checkIn('class-token', NOW)).not.toHaveProperty('hostPassToken');
     });
 
     it('uses an unused day pass for today', async () => {
@@ -401,6 +439,70 @@ describe(KioskService.name, () => {
 
       expect(result).toEqual({ status: KIOSK_CHECK_IN_STATUS.UNKNOWN_PASS });
       expect(mocks.waiverRepository.submit).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('giveGuestPass', () => {
+    const guest = factory.member({ name: 'Grace Hopper', email: 'grace@example.com' });
+    const guestPass = dayPass({ memberId: guest.id, hostMemberId: member.id });
+    const dto = { hostPassToken: member.passToken, name: guest.name, email: guest.email };
+
+    beforeEach(() => {
+      mocks.memberRepository.getAccessContext.mockResolvedValue(
+        context({ subscriptions: [activeSubscription] }),
+      );
+      mocks.memberRepository.hasMembership.mockResolvedValue(false);
+      mocks.memberRepository.upsertByEmail.mockResolvedValue(guest);
+      mocks.dayPassRepository.createForGuest.mockResolvedValue(guestPass);
+      mocks.dayPassRepository.deleteUnused.mockResolvedValue();
+      vi.mocked(sendGuestPass).mockReset().mockResolvedValue();
+    });
+
+    it('emails the guest a day pass from the member', async () => {
+      await sut.giveGuestPass(dto, NOW);
+
+      expect(mocks.memberRepository.upsertByEmail).toHaveBeenCalledWith(guest.name, guest.email);
+      expect(mocks.dayPassRepository.createForGuest).toHaveBeenCalledWith(
+        guest.id,
+        member.id,
+        CYCLE_END,
+        NOW,
+      );
+      expect(sendGuestPass).toHaveBeenCalledExactlyOnceWith(sut, guest, member, guestPass);
+    });
+
+    it('allows one guest pass each billing cycle', async () => {
+      mocks.dayPassRepository.createForGuest.mockResolvedValue(undefined as never);
+
+      await expect(sut.giveGuestPass(dto, NOW)).rejects.toThrow(GUEST_PASS_USED);
+      expect(sendGuestPass).not.toHaveBeenCalled();
+    });
+
+    it('gives the pass back to the member when the email fails', async () => {
+      vi.mocked(sendGuestPass).mockRejectedValue(new Error('Resend is down'));
+
+      await expect(sut.giveGuestPass(dto, NOW)).rejects.toThrow('Resend is down');
+      expect(mocks.dayPassRepository.deleteUnused).toHaveBeenCalledExactlyOnceWith(guestPass.id);
+    });
+
+    it('rejects a host whose access comes from an organization', async () => {
+      mocks.memberRepository.getAccessContext.mockResolvedValue(
+        context({ organizations: [factory.organizationAccess()] }),
+      );
+
+      await expect(sut.giveGuestPass(dto, NOW)).rejects.toThrow(HOST_NOT_PAYING);
+    });
+
+    it('rejects a guest who already has a membership', async () => {
+      mocks.memberRepository.hasMembership.mockResolvedValue(true);
+
+      await expect(sut.giveGuestPass(dto, NOW)).rejects.toThrow(GUEST_IS_A_MEMBER);
+    });
+
+    it('accepts only a member pass from the host', async () => {
+      mocks.passRepository.getByToken.mockResolvedValue(classPass());
+
+      await expect(sut.giveGuestPass(dto, NOW)).rejects.toThrow(HOST_NOT_PAYING);
     });
   });
 

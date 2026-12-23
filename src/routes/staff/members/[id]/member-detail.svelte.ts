@@ -1,9 +1,11 @@
 import { submitWithToast } from '$lib/frontend/form-submit';
 import { modalManager } from '$lib/frontend/modal-manager.svelte';
 import {
+  cancelGuestPass,
   checkInMember,
   getMemberDetail,
   getMemberVisits,
+  resendGuestPass,
   resendMemberOnboarding,
 } from '$lib/remotes/endpoints/member.remote';
 import { SUBSCRIPTION_STATUS } from '$lib/utils/member-enums';
@@ -77,6 +79,27 @@ export class MemberDetail {
     } finally {
       this.resending = false;
     }
+  }
+
+  async resendGuestPass(passId: string) {
+    await submitWithToast(() => resendGuestPass({ hostMemberId: this.memberId, passId }), {
+      success: 'Guest pass sent',
+      error: 'Failed to send guest pass',
+    });
+  }
+
+  async cancelGuestPass(passId: string, guestName: string) {
+    const confirmed = await modalManager.confirm({
+      title: 'Cancel Guest Pass',
+      prompt: `Cancel the guest pass for ${guestName}? The member can then give it to someone else.`,
+      confirmText: 'Cancel Pass',
+    });
+    if (!confirmed) return;
+
+    await submitWithToast(() => cancelGuestPass({ hostMemberId: this.memberId, passId }), {
+      success: 'Guest pass canceled',
+      error: 'Failed to cancel guest pass',
+    });
   }
 
   cancelSubscription(subscription: MemberSubscription) {

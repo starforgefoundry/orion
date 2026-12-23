@@ -1,6 +1,6 @@
 import { command, form, getRequestEvent, query } from '$app/server';
 import { HTTP_STATUS } from '$lib/http';
-import { kioskCheckInDto, kioskWaiverDto } from '$lib/remotes/dtos/kiosk.dto';
+import { kioskCheckInDto, kioskGuestPassDto, kioskWaiverDto } from '$lib/remotes/dtos/kiosk.dto';
 import { KIOSK_DEVICE_COOKIE } from '$lib/utils/kiosk-pairing';
 import { exposeUserErrors, staffOnly } from '$lib/server/remote-utils';
 import { kioskService } from '$lib/server/services/kiosk.service';
@@ -32,6 +32,15 @@ export const kioskWaiverForm = form(
   exposeUserErrors(async (dto) => {
     await verifyKiosk();
     return await kioskService.submitWaiver(dto);
+  }),
+);
+
+export const kioskGuestPassForm = form(
+  kioskGuestPassDto,
+  exposeUserErrors(async (dto) => {
+    await verifyKiosk();
+    await kioskService.giveGuestPass(dto);
+    return { email: dto.email };
   }),
 );
 
