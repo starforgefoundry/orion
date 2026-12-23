@@ -30,11 +30,18 @@ export function accessEndOfDay(date: string | null) {
   return date === null ? null : DateTime.fromISO(date, { zone: SPACE_ZONE }).endOf('day');
 }
 
-function hasActiveSubscription(subscriptions: MemberSubscription[]) {
-  return subscriptions.some(
-    (subscription) =>
-      subscription.status === SUBSCRIPTION_STATUS.ACTIVE && !subscription.accessEndedDate,
-  );
+function isActive(subscription: MemberSubscription) {
+  return subscription.status === SUBSCRIPTION_STATUS.ACTIVE && !subscription.accessEndedDate;
+}
+
+/** The last day a member paid for. Square moves it on each payment, so it identifies the cycle. */
+export function paidCycleEndDate(context: MemberAccessContext, now: DateTime) {
+  const latest = context.subscriptions
+    .filter(isActive)
+    .flatMap((subscription) => subscription.chargedThroughDate ?? [])
+    .toSorted()
+    .at(-1);
+  return latest && latest >= spaceDate(now) ? latest : undefined;
 }
 
 function hasActiveOrganization(organizations: MemberAccessContext['organizations'], now: DateTime) {
@@ -56,14 +63,11 @@ export function belongsToOrganization(context: MemberAccessContext) {
 
 /** Membership perks (like print discounts) come from a subscription or an organization, never a day pass. */
 export function hasMembership(context: MemberAccessContext, now: DateTime) {
-  return (
-    hasActiveSubscription(context.subscriptions) ||
-    hasActiveOrganization(context.organizations, now)
-  );
+  return context.subscriptions.some(isActive) || hasActiveOrganization(context.organizations, now);
 }
 
 export function resolveAccess(context: MemberAccessContext, now: DateTime): MemberAccess {
-  if (hasActiveSubscription(context.subscriptions)) return { basis: ACCESS_BASIS.SUBSCRIPTION };
+  if (context.subscriptions.some(isActive)) return { basis: ACCESS_BASIS.SUBSCRIPTION };
   if (hasActiveOrganization(context.organizations, now)) {
     return { basis: ACCESS_BASIS.ORGANIZATION };
   }

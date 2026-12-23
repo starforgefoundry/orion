@@ -5,7 +5,7 @@ import { sendTemplate } from '$lib/server/utils/email';
 import { factory } from '$test/factory';
 import { automock } from '$test/utils';
 import { describe, expect, it, vi } from 'vitest';
-import { sendDayPass, sendOnboarding } from './member-notification';
+import { sendDayPass, sendGuestPass, sendOnboarding } from './member-notification';
 
 vi.mock('$lib/server/utils/email', { spy: true });
 
@@ -104,6 +104,33 @@ describe(sendDayPass.name, () => {
       'member-1',
       'day_pass',
       'day_pass',
+    );
+  });
+});
+
+describe(sendGuestPass.name, () => {
+  it('emails the guest their pass with the name of the member who gave it', async () => {
+    const repos = setup();
+    const host = factory.member({ name: 'Ada' });
+
+    await sendGuestPass(repos, MEMBER, host, factory.dayPass({ passToken: 'guest-abc' }));
+
+    expect(sendTemplate).toHaveBeenCalledWith(
+      repos,
+      'sam@example.com',
+      expect.anything(),
+      'guest_pass',
+      {
+        guestName: 'Sam <Smith>',
+        hostName: 'Ada',
+        passUrl: 'https://orion.example.com/pass/guest-abc',
+        passQrImageUrl: 'https://orion.example.com/api/pass/guest-abc/qr',
+      },
+    );
+    expect(repos.memberEmailRepository.log).toHaveBeenCalledWith(
+      'member-1',
+      'day_pass',
+      'self_service',
     );
   });
 });

@@ -36,6 +36,8 @@ export type KioskCheckInResult =
       basis: AdmittedBasis;
       /** What the booking is for, like the class name. */
       detail?: string;
+      /** Set while the member has a guest pass to give. */
+      hostPassToken?: string;
     };
 
 export type KioskPairingDto = {
@@ -49,5 +51,13 @@ export const kioskWaiverDto = v.object({
   ...v.omit(submitWaiverDto, ['email']).entries,
   passToken: v.pipe(v.string(), v.minLength(1)),
 });
+
+export const kioskGuestPassDto = v.object({
+  hostPassToken: v.pipe(v.string(), v.minLength(1)),
+  name: v.pipe(v.string(), v.trim(), v.minLength(1)),
+  email: v.pipe(v.string(), v.trim(), v.email()),
+});
+
+export type KioskGuestPassDto = v.InferOutput<typeof kioskGuestPassDto>;
 
 export type KioskWaiverDto = v.InferOutput<typeof kioskWaiverDto>;

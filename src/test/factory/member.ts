@@ -83,6 +83,8 @@ export function dayPass(overrides: Partial<DayPass> = {}): DayPass {
     id: newId(),
     memberId: newId(),
     squareOrderId: newId(),
+    hostMemberId: null,
+    hostCycleEndDate: null,
     purchasedDate: DateTime.now(),
     usedDate: null,
     passToken: newId(),

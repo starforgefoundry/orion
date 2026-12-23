@@ -41,7 +41,7 @@ const PUBLIC_REMOTES: Record<string, string[]> = {
   // Scanned from a QR code on the shelf.
   'inventory.remote.ts': ['addToPurchaseList'],
   // Guarded by the paired kiosk cookie instead of a staff login.
-  'kiosk.remote.ts': ['getKioskStatus', 'checkInKiosk', 'kioskWaiverForm'],
+  'kiosk.remote.ts': ['getKioskStatus', 'checkInKiosk', 'kioskWaiverForm', 'kioskGuestPassForm'],
   'onboarding.remote.ts': ['getOnboarding', 'requestPassEmailForm', 'submitOnboardingWaiverForm'],
   'pass.remote.ts': ['getPass'],
   'payment.remote.ts': ['getPaymentCheckout', 'payPayment', 'getCheckoutConfig'],

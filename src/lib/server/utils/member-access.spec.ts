@@ -4,7 +4,12 @@ import { SPACE_ZONE, spaceDate } from '$lib/utils/space';
 import { factory } from '$test/factory';
 import { DateTime } from 'luxon';
 import { describe, expect, it } from 'vitest';
-import { belongsToOrganization, hasMembership, resolveAccess } from './member-access';
+import {
+  belongsToOrganization,
+  hasMembership,
+  paidCycleEndDate,
+  resolveAccess,
+} from './member-access';
 
 const NOW = DateTime.fromISO('2026-10-16T23:30:00', { zone: SPACE_ZONE });
 const TODAY = spaceDate(NOW);
@@ -42,6 +47,27 @@ describe('hasMembership', () => {
     expect(hasMembership(context({ subscriptions: [refunded], organizations: [off] }), NOW)).toBe(
       false,
     );
+  });
+});
+
+describe('paidCycleEndDate', () => {
+  it('is the latest day an active subscription is charged through', () => {
+    const canceled = factory.memberSubscription({
+      status: SUBSCRIPTION_STATUS.CANCELED,
+      chargedThroughDate: '2026-11-30',
+    });
+    const active = factory.memberSubscription({ chargedThroughDate: '2026-10-31' });
+    const endsToday = factory.memberSubscription({ chargedThroughDate: TODAY });
+    const subscriptions = [endsToday, active, canceled];
+
+    expect(paidCycleEndDate(context({ subscriptions }), NOW)).toBe('2026-10-31');
+    expect(paidCycleEndDate(context({ subscriptions: [endsToday] }), NOW)).toBe(TODAY);
+  });
+
+  it.each([null, YESTERDAY])('is missing when charged through %s', (chargedThroughDate) => {
+    const unpaid = factory.memberSubscription({ chargedThroughDate });
+
+    expect(paidCycleEndDate(context({ subscriptions: [unpaid] }), NOW)).toBeUndefined();
   });
 });
 

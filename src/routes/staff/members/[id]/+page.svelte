@@ -17,6 +17,7 @@
     waiverDisplay,
   } from '$lib/frontend/member-display';
   import { formatDate, formatDateTime, formatIsoDate } from '$lib/frontend/format';
+  import MemberGuestPasses from './MemberGuestPasses.svelte';
   import MemberSubscriptions from './MemberSubscriptions.svelte';
   import MemberVisits from './MemberVisits.svelte';
   import { MemberDetail } from './member-detail.svelte';
@@ -99,6 +100,10 @@
 
     <MemberSubscriptions subscriptions={detail.subscriptions} {manager} />
 
+    {#if detail.guestPasses.length > 0}
+      <MemberGuestPasses guestPasses={detail.guestPasses} {manager} />
+    {/if}
+
     <div class="grid gap-3 md:grid-cols-2">
       <Section title="Organizations">
         {#if detail.organizations.length === 0}
@@ -122,7 +127,7 @@
         <Table.Root>
           <Table.Header class="bg-muted/50">
             <Table.Row>
-              <Table.Head>Purchased</Table.Head>
+              <Table.Head>Issued</Table.Head>
               <Table.Head>Used</Table.Head>
             </Table.Row>
           </Table.Header>

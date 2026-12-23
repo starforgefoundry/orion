@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Button } from '$lib/components/ui/button';
   import { cn } from '$lib/frontend/cn';
   import {
     KIOSK_CHECK_IN_STATUS,
@@ -8,14 +9,16 @@
   import CircleAlertIcon from '@lucide/svelte/icons/circle-alert';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import CircleXIcon from '@lucide/svelte/icons/circle-x';
+  import UserPlusIcon from '@lucide/svelte/icons/user-plus';
   import { KIOSK_ERROR, type KioskDisplayResult } from './kiosk-session.svelte';
 
   interface Props {
     result: KioskDisplayResult;
     onDismiss: () => void;
+    onInviteGuest: (hostPassToken: string) => void;
   }
 
-  let { result, onDismiss }: Props = $props();
+  let { result, onDismiss, onInviteGuest }: Props = $props();
 
   const BASIS_LABELS: Record<AdmittedBasis, string> = {
     subscription: 'Membership',
@@ -80,3 +83,15 @@
   <h1 class="text-6xl font-semibold">{view.title}</h1>
   <p class="text-3xl opacity-90">{view.detail}</p>
 </button>
+
+{#if 'hostPassToken' in result && result.hostPassToken}
+  {@const { hostPassToken } = result}
+  <Button
+    variant="secondary"
+    class="absolute bottom-12 left-1/2 h-20 -translate-x-1/2 px-10 text-2xl"
+    onclick={() => onInviteGuest(hostPassToken)}
+  >
+    <UserPlusIcon class="size-8" />
+    Bring a guest for free
+  </Button>
+{/if}

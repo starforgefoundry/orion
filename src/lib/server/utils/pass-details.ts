@@ -58,7 +58,7 @@ export function passDetails(pass: IssuedPass): PassDetails {
         fields: [
           {
             key: 'purchased',
-            label: 'Purchased',
+            label: pass.dayPass.hostMemberId ? 'Issued' : 'Purchased',
             value: pass.dayPass.purchasedDate.setZone(SPACE_ZONE).toFormat(SHORT_DATE_FORMAT),
           },
         ],

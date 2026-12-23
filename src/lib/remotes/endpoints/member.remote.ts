@@ -1,6 +1,7 @@
 import { command, query } from '$app/server';
 import {
   cancelMemberSubscriptionDto,
+  guestPassDto,
   memberVisitsDto,
   recentVisitsDto,
   searchMembersDto,
@@ -36,6 +37,19 @@ export const cancelMemberSubscription = command(
     await memberService.cancelSubscription(dto);
     await getMemberDetail(dto.memberId).refresh();
   }),
+);
+
+export const cancelGuestPass = command(
+  guestPassDto,
+  staffOnly(async (dto) => {
+    await memberService.cancelGuestPass(dto);
+    await getMemberDetail(dto.hostMemberId).refresh();
+  }),
+);
+
+export const resendGuestPass = command(
+  guestPassDto,
+  staffOnly((dto) => memberService.resendGuestPass(dto)),
 );
 
 export const resendMemberOnboarding = command(

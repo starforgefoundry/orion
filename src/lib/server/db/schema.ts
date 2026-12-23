@@ -403,7 +403,10 @@ export const dayPass = pgTable(
     memberId: text('member_id')
       .notNull()
       .references(() => member.id),
-    squareOrderId: text('square_order_id').notNull(),
+    squareOrderId: text('square_order_id'),
+    // Set on guest passes: the member who gave it, and the paid cycle it counts against.
+    hostMemberId: text('host_member_id').references(() => member.id),
+    hostCycleEndDate: text('host_cycle_end_date'), // YYYY-MM-DD
     purchasedDate: luxonTimestamp('purchased_date').notNull(),
     usedDate: text('used_date'), // YYYY-MM-DD in Central time
     passToken: passTokenColumn(),
@@ -411,6 +414,11 @@ export const dayPass = pgTable(
   (table) => [
     index('day_pass_member_idx').on(table.memberId),
     index('day_pass_order_idx').on(table.squareOrderId),
+    uniqueIndex('day_pass_host_cycle_idx').on(table.hostMemberId, table.hostCycleEndDate),
+    // Members cannot save up guest passes: the last one has to be used first.
+    uniqueIndex('day_pass_host_unused_idx')
+      .on(table.hostMemberId)
+      .where(sql`${table.usedDate} is null`),
   ],
 );
 

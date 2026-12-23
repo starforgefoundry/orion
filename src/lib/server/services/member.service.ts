@@ -1,19 +1,22 @@
 import type {
   CancelMemberSubscriptionDto,
+  GuestPassDto,
   MemberSearchFilter,
   MemberVisitsDto,
   RecentVisitsDto,
 } from '$lib/remotes/dtos/member.dto';
 import { ACCESS_BASIS, MEMBER_EMAIL_TRIGGER, VISIT_SOURCE } from '$lib/utils/member-enums';
-import { NotFoundError } from '$lib/errors';
+import { ConflictError, NotFoundError } from '$lib/errors';
 import { BaseService } from '$lib/server/services/base.service';
 import { resolveAccess } from '$lib/server/utils/member-access';
-import { sendOnboarding } from '$lib/server/utils/member-notification';
+import { sendGuestPass, sendOnboarding } from '$lib/server/utils/member-notification';
 import { spaceDate } from '$lib/utils/space';
 import { DateTime } from 'luxon';
 
 export const MEMBER_NOT_FOUND = 'Member not found';
 export const SUBSCRIPTION_NOT_FOUND = 'Subscription not found';
+export const GUEST_PASS_NOT_FOUND = 'Guest pass not found';
+export const GUEST_PASS_ALREADY_USED = 'The guest already used this pass';
 
 export class MemberService extends BaseService {
   async listMembers(filter: MemberSearchFilter) {
@@ -39,10 +42,11 @@ export class MemberService extends BaseService {
     const context = await this.memberRepository.getAccessContext(memberId);
     if (!context) throw new NotFoundError(MEMBER_NOT_FOUND);
 
-    const [waiver, subscriptions, dayPasses, emails] = await Promise.all([
+    const [waiver, subscriptions, dayPasses, guestPasses, emails] = await Promise.all([
       this.memberRepository.getLatestWaiver(memberId),
       this.memberSubscriptionRepository.listByMember(memberId),
       this.dayPassRepository.listByMember(memberId),
+      this.dayPassRepository.listGivenByMember(memberId),
       this.memberEmailRepository.listByMember(memberId),
     ]);
 
@@ -52,6 +56,7 @@ export class MemberService extends BaseService {
       waiver: waiver ?? null,
       subscriptions,
       dayPasses,
+      guestPasses,
       organizations: context.organizations.filter(({ membership }) => !membership.removedDate),
       emails,
     };
@@ -81,6 +86,25 @@ export class MemberService extends BaseService {
     if (!subscription.canceledDate) {
       await this.squareRepository.cancelSubscription(subscription.id);
     }
+  }
+
+  private async getUnusedGuestPass({ hostMemberId, passId }: GuestPassDto) {
+    const given = await this.dayPassRepository.listGivenByMember(hostMemberId);
+    const pass = given.find(({ dayPass }) => dayPass.id === passId);
+    if (!pass) throw new NotFoundError(GUEST_PASS_NOT_FOUND);
+    if (pass.dayPass.usedDate) throw new ConflictError(GUEST_PASS_ALREADY_USED);
+    return pass;
+  }
+
+  async cancelGuestPass(dto: GuestPassDto) {
+    const { dayPass } = await this.getUnusedGuestPass(dto);
+    await this.dayPassRepository.deleteUnused(dayPass.id);
+  }
+
+  async resendGuestPass(dto: GuestPassDto) {
+    const { dayPass, guest } = await this.getUnusedGuestPass(dto);
+    const host = await this.memberRepository.getById(dto.hostMemberId);
+    await sendGuestPass(this, guest, host, dayPass);
   }
 
   async resendOnboarding(memberId: string) {

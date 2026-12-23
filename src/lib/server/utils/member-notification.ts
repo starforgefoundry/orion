@@ -11,6 +11,7 @@ import { onboardingUrl, passLinks } from '$lib/server/utils/member-links';
 import type { EmailTemplateKey } from '$lib/utils/email-templates';
 
 const DAY_PASS_TEMPLATE: EmailTemplateKey = 'day_pass';
+const GUEST_PASS_TEMPLATE: EmailTemplateKey = 'guest_pass';
 
 type OnboardingTemplate = Extract<EmailTemplateKey, 'member_welcome' | 'member_pass_setup'>;
 
@@ -63,5 +64,23 @@ export async function sendDayPass(
     member.id,
     MEMBER_EMAIL_TYPE.DAY_PASS,
     MEMBER_EMAIL_TRIGGER.DAY_PASS,
+  );
+}
+
+export async function sendGuestPass(
+  repos: MemberNotificationRepositories,
+  guest: Member,
+  host: Member,
+  dayPass: DayPass,
+): Promise<void> {
+  await sendTemplate(repos, guest.email, SENDERS.members, GUEST_PASS_TEMPLATE, {
+    guestName: guest.name,
+    hostName: host.name,
+    ...passLinks(dayPass),
+  });
+  await repos.memberEmailRepository.log(
+    guest.id,
+    MEMBER_EMAIL_TYPE.DAY_PASS,
+    MEMBER_EMAIL_TRIGGER.SELF_SERVICE,
   );
 }
