@@ -10,6 +10,7 @@
   import { kioskWaiverForm } from '$lib/remotes/endpoints/kiosk.remote';
   import { toast } from 'svelte-sonner';
   import type { KioskSession } from './kiosk-session.svelte';
+  import KioskFormScreen from './KioskFormScreen.svelte';
 
   interface Props {
     kiosk: KioskSession;
@@ -39,58 +40,49 @@
   );
 </script>
 
-<div class="h-full overflow-y-auto" onpointerdown={() => kiosk.keepFormOpen()} role="presentation">
-  <div class="mx-auto flex max-w-5xl flex-col gap-6 p-8">
-    <header class="flex items-start justify-between gap-6">
-      <div>
-        <h1 class="text-4xl font-semibold">Sign the waiver to check in</h1>
-        <p class="mt-2 text-xl text-muted-foreground">
-          We need a signed liability waiver before your first visit.
-        </p>
-      </div>
-      <Button variant="outline" class="h-14 px-8 text-lg" onclick={() => kiosk.reset()}>
-        Cancel
-      </Button>
-    </header>
+<KioskFormScreen
+  {kiosk}
+  title="Sign the waiver to check in"
+  description="We need a signed liability waiver before your first visit."
+  class="max-w-5xl"
+>
+  <WaiverAgreement />
 
-    <WaiverAgreement />
+  <form
+    {...enhanced}
+    enctype="multipart/form-data"
+    class="flex flex-col gap-6 rounded-xl border bg-card p-6"
+  >
+    <HiddenField field={waiverForm.fields.passToken} value={passToken} />
 
-    <form
-      {...enhanced}
-      enctype="multipart/form-data"
-      class="flex flex-col gap-6 rounded-xl border bg-card p-6"
-    >
-      <HiddenField field={waiverForm.fields.passToken} value={passToken} />
-
-      <div class="grid gap-6 landscape:grid-cols-2">
-        <FormField label="Full Name" required>
-          <TextInput {...waiverForm.fields.name.as('text')} class="h-14 text-lg" />
-        </FormField>
-        <FormField label="Email">
-          <TextInput value={email} type="email" readonly disabled class="h-14 text-lg" />
-        </FormField>
-      </div>
-
-      <FormField label="Signature" required>
-        <SignaturePad bind:signature />
+    <div class="grid gap-6 landscape:grid-cols-2">
+      <FormField label="Full Name" required>
+        <TextInput {...waiverForm.fields.name.as('text')} class="h-14 text-lg" />
       </FormField>
-      {#if signature}
-        <HiddenField field={waiverForm.fields.signature} value={signature} />
-      {/if}
+      <FormField label="Email">
+        <TextInput value={email} type="email" readonly disabled class="h-14 text-lg" />
+      </FormField>
+    </div>
 
-      <label class="flex items-center gap-4 text-xl">
-        <input {...waiverForm.fields.isAdult.as('checkbox')} required class="size-8" />
-        I am 18 years of age or older
-      </label>
+    <FormField label="Signature" required>
+      <SignaturePad bind:signature />
+    </FormField>
+    {#if signature}
+      <HiddenField field={waiverForm.fields.signature} value={signature} />
+    {/if}
 
-      <Button
-        type="submit"
-        class="h-16 text-xl landscape:self-end landscape:px-12"
-        disabled={!signature || submitting}
-      >
-        {#if submitting}<Spinner />{/if}
-        Sign and check in
-      </Button>
-    </form>
-  </div>
-</div>
+    <label class="flex items-center gap-4 text-xl">
+      <input {...waiverForm.fields.isAdult.as('checkbox')} required class="size-8" />
+      I am 18 years of age or older
+    </label>
+
+    <Button
+      type="submit"
+      class="h-16 text-xl landscape:self-end landscape:px-12"
+      disabled={!signature || submitting}
+    >
+      {#if submitting}<Spinner />{/if}
+      Sign and check in
+    </Button>
+  </form>
+</KioskFormScreen>
