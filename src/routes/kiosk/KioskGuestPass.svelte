@@ -11,6 +11,7 @@
   import { onDestroy } from 'svelte';
   import { toast } from 'svelte-sonner';
   import type { KioskSession } from './kiosk-session.svelte';
+  import KioskFormScreen from './KioskFormScreen.svelte';
 
   interface Props {
     kiosk: KioskSession;
@@ -37,56 +38,50 @@
         else kiosk.fail(error);
       },
       onSuccess: (result) => {
-        if (result && !closed) kiosk.guestPassSent(result.email);
+        if (!result || closed) return;
+        kiosk.emailSent(
+          'Guest pass sent',
+          `We emailed it to ${result.email}. Your guest scans it here to check in.`,
+        );
       },
     }),
   );
 </script>
 
-<div class="h-full overflow-y-auto" onpointerdown={() => kiosk.keepFormOpen()} role="presentation">
-  <div class="mx-auto flex max-w-3xl flex-col gap-6 p-8">
-    <header class="flex items-start justify-between gap-6">
-      <div>
-        <h1 class="text-4xl font-semibold">Bring a guest</h1>
-        <p class="mt-2 text-xl text-muted-foreground">
-          One free guest day pass each billing cycle, sent by email.
-        </p>
-      </div>
-      <Button variant="outline" class="h-14 px-8 text-lg" onclick={() => kiosk.reset()}>
-        Cancel
-      </Button>
-    </header>
+<KioskFormScreen
+  {kiosk}
+  title="Bring a guest"
+  description="One free guest day pass each billing cycle, sent by email."
+>
+  <form {...enhanced} class="flex flex-col gap-6 rounded-xl border bg-card p-6">
+    <HiddenField field={guestPassForm.fields.hostPassToken} value={hostPassToken} />
 
-    <form {...enhanced} class="flex flex-col gap-6 rounded-xl border bg-card p-6">
-      <HiddenField field={guestPassForm.fields.hostPassToken} value={hostPassToken} />
+    <FormField label="Guest Name" required>
+      <TextInput
+        {...guestPassForm.fields.name.as('text')}
+        required
+        autocomplete="off"
+        autocapitalize="words"
+        class="h-14 text-lg"
+      />
+    </FormField>
+    <FormField label="Guest Email" required>
+      <TextInput
+        {...guestPassForm.fields.email.as('email')}
+        required
+        autocomplete="off"
+        autocapitalize="off"
+        class="h-14 text-lg"
+      />
+    </FormField>
 
-      <FormField label="Guest Name" required>
-        <TextInput
-          {...guestPassForm.fields.name.as('text')}
-          required
-          autocomplete="off"
-          autocapitalize="words"
-          class="h-14 text-lg"
-        />
-      </FormField>
-      <FormField label="Guest Email" required>
-        <TextInput
-          {...guestPassForm.fields.email.as('email')}
-          required
-          autocomplete="off"
-          autocapitalize="off"
-          class="h-14 text-lg"
-        />
-      </FormField>
-
-      <Button
-        type="submit"
-        class="h-16 text-xl landscape:self-end landscape:px-12"
-        disabled={submitting}
-      >
-        {#if submitting}<Spinner />{/if}
-        Send guest pass
-      </Button>
-    </form>
-  </div>
-</div>
+    <Button
+      type="submit"
+      class="h-16 text-xl landscape:self-end landscape:px-12"
+      disabled={submitting}
+    >
+      {#if submitting}<Spinner />{/if}
+      Send guest pass
+    </Button>
+  </form>
+</KioskFormScreen>

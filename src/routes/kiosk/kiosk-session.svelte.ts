@@ -1,11 +1,10 @@
-import type { EnumValue } from '$lib/utils/enum';
 import { KIOSK_CHECK_IN_STATUS, type KioskCheckInResult } from '$lib/remotes/dtos/kiosk.dto';
 import { checkInKiosk } from '$lib/remotes/endpoints/kiosk.remote';
 import { isHttpError } from '@sveltejs/kit';
 
 const RESULT_DISPLAY_MS = 6_000;
 const GUEST_OFFER_DISPLAY_MS = 10_000;
-const PASS_EMAIL_SENT_DISPLAY_MS = 5_000;
+const EMAIL_SENT_DISPLAY_MS = 5_000;
 const FORM_IDLE_TIMEOUT_MS = 3 * 60_000;
 // The camera reports a held pass on every frame; it must leave view this long to scan again.
 const REPEAT_SCAN_COOLDOWN_MS = 8_000;
@@ -17,18 +16,10 @@ export const KIOSK_SCREEN = {
   RESULT: 'result',
   WAIVER: 'waiver',
   PASS_EMAIL: 'pass_email',
-  PASS_EMAIL_SENT: 'pass_email_sent',
   GUEST_PASS: 'guest_pass',
+  EMAIL_SENT: 'email_sent',
   UNPAIRED: 'unpaired',
 } as const;
-
-const FORM_SCREENS = new Set<KioskScreen>([
-  KIOSK_SCREEN.WAIVER,
-  KIOSK_SCREEN.PASS_EMAIL,
-  KIOSK_SCREEN.GUEST_PASS,
-]);
-
-export type KioskScreen = EnumValue<typeof KIOSK_SCREEN>;
 
 export const KIOSK_ERROR = 'error';
 
@@ -39,14 +30,23 @@ type NeedsWaiver = Extract<
 type KioskError = { status: typeof KIOSK_ERROR };
 export type KioskDisplayResult = Exclude<KioskCheckInResult, NeedsWaiver> | KioskError;
 
+/** The screen on the kiosk, with only the data that screen needs. */
+type KioskView =
+  | {
+      screen:
+        | typeof KIOSK_SCREEN.SCANNING
+        | typeof KIOSK_SCREEN.CHECKING
+        | typeof KIOSK_SCREEN.UNPAIRED;
+    }
+  | { screen: typeof KIOSK_SCREEN.RESULT; result: KioskDisplayResult }
+  | { screen: typeof KIOSK_SCREEN.WAIVER; waiver: NeedsWaiver }
+  /** `requestId` keys a fresh form so the last person's address never carries over. */
+  | { screen: typeof KIOSK_SCREEN.PASS_EMAIL; requestId: string }
+  | { screen: typeof KIOSK_SCREEN.GUEST_PASS; hostPassToken: string }
+  | { screen: typeof KIOSK_SCREEN.EMAIL_SENT; title: string; detail: string };
+
 export class KioskSession {
-  screen = $state<KioskScreen>(KIOSK_SCREEN.SCANNING);
-  result = $state<KioskDisplayResult | null>(null);
-  waiver = $state<NeedsWaiver | null>(null);
-  /** Keys a fresh email form per request so the last person's address never carries over. */
-  passEmailRequestId = $state<string | null>(null);
-  hostPassToken = $state<string | null>(null);
-  guestEmail = $state<string | null>(null);
+  view = $state.raw<KioskView>({ screen: KIOSK_SCREEN.SCANNING });
 
   #lastScan: { value: string; at: number } | null = null;
   #returnTimer: ReturnType<typeof setTimeout> | undefined;
@@ -56,10 +56,10 @@ export class KioskSession {
       this.#lastScan = { value, at: Date.now() };
       return;
     }
-    if (this.screen !== KIOSK_SCREEN.SCANNING) return;
+    if (this.view.screen !== KIOSK_SCREEN.SCANNING) return;
 
     this.#lastScan = { value, at: Date.now() };
-    this.screen = KIOSK_SCREEN.CHECKING;
+    this.view = { screen: KIOSK_SCREEN.CHECKING };
 
     try {
       this.show(await checkInKiosk(value));
@@ -70,59 +70,40 @@ export class KioskSession {
 
   show(result: KioskCheckInResult | KioskError) {
     if (result.status === KIOSK_CHECK_IN_STATUS.NEEDS_WAIVER) {
-      this.waiver = result;
-      this.screen = KIOSK_SCREEN.WAIVER;
-      this.#returnAfter(FORM_IDLE_TIMEOUT_MS);
+      this.#open({ screen: KIOSK_SCREEN.WAIVER, waiver: result }, FORM_IDLE_TIMEOUT_MS);
       return;
     }
 
-    this.waiver = null;
-    this.result = result;
-    this.screen = KIOSK_SCREEN.RESULT;
-    this.#returnAfter('hostPassToken' in result ? GUEST_OFFER_DISPLAY_MS : RESULT_DISPLAY_MS);
+    const displayMs = 'hostPassToken' in result ? GUEST_OFFER_DISPLAY_MS : RESULT_DISPLAY_MS;
+    this.#open({ screen: KIOSK_SCREEN.RESULT, result }, displayMs);
   }
 
   requestPassEmail() {
-    if (this.screen !== KIOSK_SCREEN.SCANNING) return;
+    if (this.view.screen !== KIOSK_SCREEN.SCANNING) return;
 
-    this.passEmailRequestId = crypto.randomUUID();
-    this.screen = KIOSK_SCREEN.PASS_EMAIL;
-    this.#returnAfter(FORM_IDLE_TIMEOUT_MS);
+    const requestId = crypto.randomUUID();
+    this.#open({ screen: KIOSK_SCREEN.PASS_EMAIL, requestId }, FORM_IDLE_TIMEOUT_MS);
   }
 
   inviteGuest(hostPassToken: string) {
-    this.result = null;
-    this.hostPassToken = hostPassToken;
-    this.screen = KIOSK_SCREEN.GUEST_PASS;
-    this.#returnAfter(FORM_IDLE_TIMEOUT_MS);
+    this.#open({ screen: KIOSK_SCREEN.GUEST_PASS, hostPassToken }, FORM_IDLE_TIMEOUT_MS);
   }
 
-  guestPassSent(email: string) {
-    this.guestEmail = email;
-    this.passEmailSent();
+  emailSent(title: string, detail: string) {
+    this.#open({ screen: KIOSK_SCREEN.EMAIL_SENT, title, detail }, EMAIL_SENT_DISPLAY_MS);
   }
 
-  passEmailSent() {
-    this.screen = KIOSK_SCREEN.PASS_EMAIL_SENT;
-    this.#returnAfter(PASS_EMAIL_SENT_DISPLAY_MS);
-  }
-
-  /** Keeps a form open while someone is still filling it in. */
+  /** Form screens call this while someone is still filling them in. */
   keepFormOpen() {
-    if (FORM_SCREENS.has(this.screen)) this.#returnAfter(FORM_IDLE_TIMEOUT_MS);
+    this.#returnAfter(FORM_IDLE_TIMEOUT_MS);
   }
 
   reset() {
     clearTimeout(this.#returnTimer);
-    if (this.screen === KIOSK_SCREEN.UNPAIRED) return;
+    if (this.view.screen === KIOSK_SCREEN.UNPAIRED) return;
 
     if (this.#lastScan) this.#lastScan.at = Date.now();
-    this.result = null;
-    this.waiver = null;
-    this.passEmailRequestId = null;
-    this.hostPassToken = null;
-    this.guestEmail = null;
-    this.screen = KIOSK_SCREEN.SCANNING;
+    this.view = { screen: KIOSK_SCREEN.SCANNING };
   }
 
   destroy() {
@@ -132,7 +113,7 @@ export class KioskSession {
   fail(error: unknown) {
     if (isHttpError(error, UNAUTHORIZED)) {
       clearTimeout(this.#returnTimer);
-      this.screen = KIOSK_SCREEN.UNPAIRED;
+      this.view = { screen: KIOSK_SCREEN.UNPAIRED };
       return;
     }
     this.show({ status: KIOSK_ERROR });
@@ -142,6 +123,11 @@ export class KioskSession {
     return (
       this.#lastScan?.value === value && Date.now() - this.#lastScan.at < REPEAT_SCAN_COOLDOWN_MS
     );
+  }
+
+  #open(view: KioskView, returnAfterMs: number) {
+    this.view = view;
+    this.#returnAfter(returnAfterMs);
   }
 
   #returnAfter(delayMs: number) {

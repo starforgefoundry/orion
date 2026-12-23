@@ -3,10 +3,10 @@
   import { getKioskStatus } from '$lib/remotes/endpoints/kiosk.remote';
   import { onDestroy } from 'svelte';
   import { KIOSK_SCREEN, KioskSession } from './kiosk-session.svelte';
+  import KioskEmailSent from './KioskEmailSent.svelte';
   import KioskGuestPass from './KioskGuestPass.svelte';
   import KioskPairing from './KioskPairing.svelte';
   import KioskPassEmail from './KioskPassEmail.svelte';
-  import KioskPassEmailSent from './KioskPassEmailSent.svelte';
   import KioskResult from './KioskResult.svelte';
   import KioskScanner from './KioskScanner.svelte';
   import KioskWaiver from './KioskWaiver.svelte';
@@ -14,8 +14,9 @@
   const status = getKioskStatus();
   const kiosk = new KioskSession();
 
+  const view = $derived(kiosk.view);
   const unpaired = $derived(
-    status.current?.paired === false || kiosk.screen === KIOSK_SCREEN.UNPAIRED,
+    status.current?.paired === false || view.screen === KIOSK_SCREEN.UNPAIRED,
   );
 
   onDestroy(() => kiosk.destroy());
@@ -27,30 +28,30 @@
   </div>
 {:else if unpaired}
   <KioskPairing />
-{:else if kiosk.screen === KIOSK_SCREEN.WAIVER && kiosk.waiver}
+{:else if view.screen === KIOSK_SCREEN.WAIVER}
   <KioskWaiver
     {kiosk}
-    passToken={kiosk.waiver.passToken}
-    name={kiosk.waiver.name}
-    email={kiosk.waiver.email}
+    passToken={view.waiver.passToken}
+    name={view.waiver.name}
+    email={view.waiver.email}
   />
-{:else if kiosk.screen === KIOSK_SCREEN.PASS_EMAIL && kiosk.passEmailRequestId}
-  <KioskPassEmail {kiosk} requestId={kiosk.passEmailRequestId} />
-{:else if kiosk.screen === KIOSK_SCREEN.GUEST_PASS && kiosk.hostPassToken}
-  <KioskGuestPass {kiosk} hostPassToken={kiosk.hostPassToken} />
-{:else if kiosk.screen === KIOSK_SCREEN.PASS_EMAIL_SENT}
-  <KioskPassEmailSent guestEmail={kiosk.guestEmail} onDismiss={() => kiosk.reset()} />
+{:else if view.screen === KIOSK_SCREEN.PASS_EMAIL}
+  <KioskPassEmail {kiosk} requestId={view.requestId} />
+{:else if view.screen === KIOSK_SCREEN.GUEST_PASS}
+  <KioskGuestPass {kiosk} hostPassToken={view.hostPassToken} />
+{:else if view.screen === KIOSK_SCREEN.EMAIL_SENT}
+  <KioskEmailSent title={view.title} detail={view.detail} onDismiss={() => kiosk.reset()} />
 {:else}
   <KioskScanner
-    checking={kiosk.screen === KIOSK_SCREEN.CHECKING}
-    covered={kiosk.screen === KIOSK_SCREEN.RESULT}
+    checking={view.screen === KIOSK_SCREEN.CHECKING}
+    covered={view.screen === KIOSK_SCREEN.RESULT}
     onScan={(value) => kiosk.scan(value)}
     onRequestPassEmail={() => kiosk.requestPassEmail()}
   />
-  {#if kiosk.screen === KIOSK_SCREEN.RESULT && kiosk.result}
+  {#if view.screen === KIOSK_SCREEN.RESULT}
     <div class="absolute inset-0">
       <KioskResult
-        result={kiosk.result}
+        result={view.result}
         onDismiss={() => kiosk.reset()}
         onInviteGuest={(hostPassToken) => kiosk.inviteGuest(hostPassToken)}
       />
