@@ -1,9 +1,15 @@
 import { schema } from '$lib/server/db/schema';
 import { BaseRepository } from '$lib/server/repositories/base.repository';
-import { saveFile } from '$lib/server/utils/storage';
+import { deleteDirectory, saveFile } from '$lib/server/utils/storage';
 import { SERVICE_REQUEST_STATUS, storageFileName } from '$lib/utils/services';
-import { and, desc, eq, isNull, lte, type InferInsertModel } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lte, type InferInsertModel } from 'drizzle-orm';
 import type { DateTime } from 'luxon';
+
+const FINISHED_STATUSES = [
+  SERVICE_REQUEST_STATUS.DONE,
+  SERVICE_REQUEST_STATUS.PICKED_UP,
+  SERVICE_REQUEST_STATUS.CANCELED,
+];
 
 export class ServiceRepository extends BaseRepository {
   // ── Catalog ──
@@ -113,6 +119,23 @@ export class ServiceRepository extends BaseRepository {
       .update(schema.serviceRequest)
       .set({ pickupReminderSentDate: null })
       .where(eq(schema.serviceRequest.id, requestId));
+  }
+
+  async getRequestIdsFinishedBefore(cutoff: DateTime) {
+    const requests = await this.db
+      .select({ id: schema.serviceRequest.id })
+      .from(schema.serviceRequest)
+      .where(
+        and(
+          inArray(schema.serviceRequest.status, FINISHED_STATUSES),
+          lte(schema.serviceRequest.completionDate, cutoff),
+        ),
+      );
+    return requests.map(({ id }) => id);
+  }
+
+  async deleteRequestFiles(requestId: string) {
+    return await deleteDirectory(`service_requests/${requestId}`);
   }
 
   async uploadRequestFile(requestId: string, fieldId: string, file: File) {

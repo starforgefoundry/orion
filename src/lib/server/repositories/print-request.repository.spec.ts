@@ -1,3 +1,4 @@
+import type { PrintRequest } from '$lib/server/db/schema';
 import { describeWithDatabase, useTestDatabase } from '$test/db';
 import { DateTime } from 'luxon';
 import { beforeEach, expect, it } from 'vitest';
@@ -91,5 +92,32 @@ describeWithDatabase('PrintRequestRepository.getById', () => {
 
     expect(files.find((file) => file.id === body.id)?.material).toBeNull();
     expect(files.find((file) => file.id === seal.id)?.material).toMatchObject({ id: gasket.id });
+  });
+});
+
+describeWithDatabase('PrintRequestRepository.getIdsFinishedBefore', () => {
+  const database = useTestDatabase('print_request_finished');
+  const CUTOFF = DateTime.fromISO('2026-11-26T09:00Z');
+  const BEFORE = CUTOFF.minus({ hours: 1 });
+  const AFTER = CUTOFF.plus({ hours: 1 });
+
+  it('finds requests that finished by the cutoff', async () => {
+    const { id: material } = await database.insert.printMaterial();
+    const add = async (overrides: Partial<PrintRequest>) =>
+      (await database.insert.printRequest({ material, submissionDate: BEFORE, ...overrides })).id;
+
+    const expired = [
+      await add({ status: 'done', completionDate: BEFORE }),
+      await add({ status: 'picked_up', completionDate: BEFORE }),
+      await add({ status: 'canceled', completionDate: BEFORE }),
+    ];
+    await add({ status: 'done', completionDate: AFTER });
+    await add({ status: 'picked_up', completionDate: null });
+    await add({ status: 'in_queue', completionDate: null });
+    await add({ status: 'printing', completionDate: BEFORE });
+
+    const ids = await new PrintRequestRepository(database.db).getIdsFinishedBefore(CUTOFF);
+
+    expect(ids.sort()).toEqual(expired.sort());
   });
 });

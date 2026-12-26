@@ -69,7 +69,7 @@
   }
 </script>
 
-{#snippet attachmentRow(fileName: string, fileUrl?: string, onRemove?: () => void)}
+{#snippet attachmentRow(fileName: string, fileUrl?: string | null, onRemove?: () => void)}
   <div class="flex items-center gap-2 rounded-md border bg-background/50 py-1 pr-1 pl-2.5">
     <PaperclipIcon class="size-4 shrink-0 text-muted-foreground" />
     <span class="min-w-0 flex-1 truncate text-sm">{fileName}</span>

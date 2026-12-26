@@ -114,7 +114,7 @@ export const updatePartQuantity = command(
 export const getPrintRequestDownloadUrl = query(
   v.string(),
   staffOnly(async (printRequestId: string) => {
-    return printFilesService.getDownloadUrl(printRequestId);
+    return await printFilesService.getDownloadUrl(printRequestId);
   }),
 );
 

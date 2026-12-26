@@ -1,3 +1,4 @@
+import { NotFoundError } from '$lib/errors';
 import { verifySignedUrl } from '$lib/server/utils/signed-url';
 import { factory } from '$test/factory';
 import { newTestService, type ServiceMocks } from '$test/utils';
@@ -28,11 +29,19 @@ describe(PrintFilesService.name, () => {
   });
 
   describe('getDownloadUrl', () => {
-    it('should return a signed link to the request ZIP', () => {
-      const url = new URL(sut.getDownloadUrl('request-abc'), 'https://orion.test');
+    it('should return a signed link to the request ZIP', async () => {
+      mocks.printFilesRepository.areStored.mockResolvedValue(true);
+
+      const url = new URL((await sut.getDownloadUrl('request-abc'))!, 'https://orion.test');
 
       expect(url.pathname).toBe('/api/prints/download/request-abc');
       expect(verifySignedUrl(url)).toBe(true);
+    });
+
+    it('should return no link once the files are deleted', async () => {
+      mocks.printFilesRepository.areStored.mockResolvedValue(false);
+
+      expect(await sut.getDownloadUrl('request-abc')).toBeNull();
     });
   });
 
@@ -41,6 +50,7 @@ describe(PrintFilesService.name, () => {
       mocks.printRequestRepository.getById.mockResolvedValue(
         factory.printRequestDetail({ customerName: 'Gabe Smith' }),
       );
+      mocks.printFilesRepository.areStored.mockResolvedValue(true);
     });
 
     it('should zip every stored file prefixed with the customer name', async () => {
@@ -79,6 +89,12 @@ describe(PrintFilesService.name, () => {
       await expect(sut.downloadRequestZIP('request-missing')).rejects.toThrow(
         'Print request not found',
       );
+    });
+
+    it('should reject an old link once the files are deleted', async () => {
+      mocks.printFilesRepository.areStored.mockResolvedValue(false);
+
+      await expect(sut.downloadRequestZIP('request-old')).rejects.toBeInstanceOf(NotFoundError);
     });
 
     it('should produce an empty archive when the request has no files', async () => {

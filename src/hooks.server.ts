@@ -3,6 +3,7 @@ import { env } from '$env/dynamic/private';
 import { devLoginUser } from '$lib/server/auth/staff';
 import { carBayService } from '$lib/server/services/car-bay.service';
 import { classService } from '$lib/server/services/class.service';
+import { fileRetentionService } from '$lib/server/services/file-retention.service';
 import { hoursService } from '$lib/server/services/hours.service';
 import { serviceService } from '$lib/server/services/service.service';
 import { settingsService } from '$lib/server/services/settings.service';
@@ -17,6 +18,7 @@ import { handle as authenticationHandle } from '$lib/server/auth/auth';
 const REMINDER_INTERVAL_MS = 5 * 60 * 1000;
 const NIGHTLY_SYNC_HOUR = 3;
 const HOURS_SYNC_HOUR = 0;
+const FILE_CLEANUP_HOUR = 4;
 
 async function userPopulation({ event, resolve }: Parameters<Handle>[0]) {
   const session = await event.locals.auth();
@@ -45,5 +47,8 @@ export const init: ServerInit = () => {
       'Nightly Square subscription sync:',
       await squareService.syncSubscriptions(NEW_MEMBER_ONBOARDING.SEND),
     );
+  });
+  scheduleDaily(FILE_CLEANUP_HOUR, SPACE_ZONE, 'nightly file cleanup', async () => {
+    console.log('Nightly file cleanup:', await fileRetentionService.deleteExpiredFiles());
   });
 };

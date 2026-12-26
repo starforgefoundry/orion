@@ -93,6 +93,12 @@ export class PrintRequestService extends BaseService {
       runInBackground(this.sendPickupNotification(id), 'send pickup notification');
     }
 
+    const isDirectPickup =
+      dto.status === PRINT_REQUEST_STATUS.PICKED_UP &&
+      request?.status !== PRINT_REQUEST_STATUS.DONE &&
+      request?.status !== PRINT_REQUEST_STATUS.PICKED_UP;
+    if (isDirectPickup) updates.completionDate = DateTime.now();
+
     if (dto.status === PRINT_REQUEST_STATUS.CANCELED) {
       updates.completionDate = DateTime.now();
 

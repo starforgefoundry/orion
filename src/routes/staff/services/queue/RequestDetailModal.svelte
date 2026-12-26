@@ -103,7 +103,7 @@
                 <div class="flex flex-col gap-1 py-2.5 first:pt-0 last:pb-0">
                   <dt class="text-xs text-muted-foreground">{field.label}</dt>
                   <dd class="text-sm break-words whitespace-pre-line">
-                    {#if files[field.id]}
+                    {#if files[field.id]?.url}
                       <a
                         href={files[field.id].url}
                         class="inline-flex max-w-full items-center gap-2 rounded-md border px-2.5 py-1.5 font-medium transition-colors hover:bg-muted"
@@ -113,6 +113,8 @@
                         <span class="truncate">{files[field.id].name}</span>
                         <DownloadIcon class="size-4 shrink-0 text-muted-foreground" />
                       </a>
+                    {:else if files[field.id]}
+                      {files[field.id].name}
                     {:else if field.type === SERVICE_FIELD_TYPE.CHECKBOX}
                       <span class="inline-flex items-center gap-1.5">
                         <CheckIcon class="size-4 text-success" /> Yes

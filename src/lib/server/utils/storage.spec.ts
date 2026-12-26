@@ -1,10 +1,18 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { text } from 'node:stream/consumers';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { verifySignedUrl } from './signed-url';
-import { InvalidStorageKeyError, fileUrl, openFile, saveFile, storagePath } from './storage';
+import {
+  InvalidStorageKeyError,
+  deleteDirectory,
+  fileUrl,
+  openFile,
+  saveFile,
+  storagePath,
+  storedFileUrl,
+} from './storage';
 
 const STORAGE_DIR = mkdtempSync(join(tmpdir(), 'orion-storage-'));
 
@@ -36,6 +44,25 @@ describe('openFile', () => {
   });
 });
 
+describe('deleteDirectory', () => {
+  it('deletes everything under the key and nothing beside it', async () => {
+    const part = await saveFile(new File(['1'], 'a.stl'), 'print_requests/old/part');
+    const comment = await saveFile(new File(['1'], 'b.jpg'), 'print_requests/old/comments/b.jpg');
+    const other = await saveFile(new File(['1'], 'c.stl'), 'print_requests/new/part');
+
+    expect(await deleteDirectory('print_requests/old')).toBe(true);
+
+    const stored = [part, comment, other].map((key) => existsSync(join(STORAGE_DIR, key)));
+    expect(stored).toEqual([false, false, true]);
+    expect(await storedFileUrl(part)).toBeNull();
+    expect(await storedFileUrl(other)).toContain(`/files/${other}?`);
+  });
+
+  it('reports when there is nothing to delete', async () => {
+    expect(await deleteDirectory('print_requests/never-uploaded')).toBe(false);
+  });
+});
+
 describe('storagePath', () => {
   it('rejects keys that escape the storage directory', () => {
     expect(() => storagePath('../etc/passwd')).toThrow(InvalidStorageKeyError);
@@ -47,7 +74,8 @@ describe('storagePath', () => {
     'inventory//waivers',
     '/waivers/john_2025-01-01_abc',
     'waivers\\john_2025-01-01_abc',
-  ])('rejects non-canonical key %s that could dodge the signed prefix check', (key) => {
+    'print_requests/',
+  ])('rejects non-canonical key %s', (key) => {
     expect(() => storagePath(key)).toThrow(InvalidStorageKeyError);
   });
 });

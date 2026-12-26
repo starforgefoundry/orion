@@ -1,17 +1,18 @@
 import { HTTP_STATUS } from '$lib/http';
 import { fuckmeshCorsHeaders } from '$lib/server/utils/cors';
 import { verifySignedUrl } from '$lib/server/utils/signed-url';
-import { InvalidStorageKeyError, openFile, requiresSignature } from '$lib/server/utils/storage';
+import {
+  InvalidStorageKeyError,
+  isMissingFile,
+  openFile,
+  requiresSignature,
+} from '$lib/server/utils/storage';
 import { error, type RequestHandler } from '@sveltejs/kit';
 import { posix } from 'node:path';
 import { Readable } from 'node:stream';
 
 const PUBLIC_CACHE = 'public, max-age=31536000, immutable';
 const SIGNED_CACHE = 'private, max-age=3600';
-
-function isMissingFile(e: unknown) {
-  return (e as NodeJS.ErrnoException)?.code === 'ENOENT';
-}
 
 function contentDisposition(key: string) {
   const fileName = posix.basename(key);

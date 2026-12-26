@@ -8,7 +8,9 @@ import { Readable } from 'node:stream';
 const DOWNLOAD_ROUTE = '/api/prints/download';
 
 export class PrintFilesService extends BaseService {
-  getDownloadUrl(printRequestId: string) {
+  /** Null once the files are deleted. */
+  async getDownloadUrl(printRequestId: string) {
+    if (!(await this.printFilesRepository.areStored(printRequestId))) return null;
     return signUrl(`${DOWNLOAD_ROUTE}/${encodeURIComponent(printRequestId)}`);
   }
 
@@ -16,6 +18,9 @@ export class PrintFilesService extends BaseService {
     const request = await this.printRequestRepository.getById(printRequestId);
     if (!request) {
       throw new NotFoundError('Print request not found');
+    }
+    if (!(await this.printFilesRepository.areStored(printRequestId))) {
+      throw new NotFoundError('The files of this request are deleted');
     }
 
     const files = await this.printFilesRepository.openForRequest(printRequestId);

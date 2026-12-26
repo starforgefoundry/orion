@@ -36,7 +36,12 @@
         aria-label="Edit quantities"
         onclick={() => detail.editQuantities()}
       />
-      <IconButton icon={DownloadIcon} aria-label="Download files" href={detail.downloadUrl} />
+      <IconButton
+        icon={DownloadIcon}
+        aria-label="Download files"
+        href={detail.downloadUrl}
+        disabled={!detail.downloadUrl}
+      />
       {#if detail.fuckmeshUrl}
         <IconButton
           icon={BoxIcon}
@@ -51,6 +56,7 @@
         icon={MonitorUpIcon}
         aria-label="Open in OrcaSlicer"
         href={detail.slicerUrl}
+        disabled={!detail.slicerUrl}
         class="bg-success/15 text-success hover:bg-success/25 hover:text-success dark:hover:bg-success/25"
       />
     {/if}

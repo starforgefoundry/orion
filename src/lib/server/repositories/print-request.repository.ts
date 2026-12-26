@@ -2,8 +2,15 @@ import { schema, type PrintRequest } from '$lib/server/db/schema';
 import { paginate, type PageRequest } from '$lib/server/db/pagination';
 import { BaseRepository } from '$lib/server/repositories/base.repository';
 import { PRINT_REQUEST_STATUS } from '$lib/utils/print-request';
-import { count, desc, eq, ilike, or } from 'drizzle-orm';
+import { and, count, desc, eq, ilike, inArray, lte, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import type { DateTime } from 'luxon';
+
+const FINISHED_STATUSES = [
+  PRINT_REQUEST_STATUS.DONE,
+  PRINT_REQUEST_STATUS.PICKED_UP,
+  PRINT_REQUEST_STATUS.CANCELED,
+];
 
 const fileMaterial = alias(schema.printMaterial, 'file_material');
 
@@ -87,6 +94,19 @@ export class PrintRequestRepository extends BaseRepository {
       })),
       pagination,
     };
+  }
+
+  async getIdsFinishedBefore(cutoff: DateTime) {
+    const requests = await this.db
+      .select({ id: schema.printRequest.id })
+      .from(schema.printRequest)
+      .where(
+        and(
+          inArray(schema.printRequest.status, FINISHED_STATUSES),
+          lte(schema.printRequest.completionDate, cutoff),
+        ),
+      );
+    return requests.map(({ id }) => id);
   }
 
   async getById(id: string) {
