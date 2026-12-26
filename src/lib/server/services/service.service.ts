@@ -13,7 +13,7 @@ import { payUrl } from '$lib/server/utils/payment-links';
 import { forEachSettled, runInBackground } from '$lib/server/utils/background';
 import { sendOnce } from '$lib/server/utils/reminders';
 import { readyPaymentNote, releasePayment, type WorkOrder } from '$lib/server/utils/work-order';
-import { fileUrl } from '$lib/server/utils/storage';
+import { storedFileUrl } from '$lib/server/utils/storage';
 import { closureMessage, HOURS_AREA } from '$lib/utils/hours';
 import { spaceDate } from '$lib/utils/space';
 import {
@@ -153,20 +153,20 @@ export class ServiceService extends BaseService {
 
   async getRequests() {
     const rows = await this.serviceRepository.getRequests();
-    // File answers are storage keys; staff get a signed link and the original file name.
-    return rows.map((row) => ({
-      ...row,
-      files: Object.fromEntries(
-        row.request.fields
-          .filter((field) => field.type === SERVICE_FIELD_TYPE.FILE)
-          .flatMap((field) => {
-            const key = row.request.answers[field.id];
-            return typeof key === 'string'
-              ? [[field.id, { name: posix.basename(key), url: fileUrl(key) }]]
-              : [];
-          }),
-      ),
-    }));
+    return await Promise.all(
+      rows.map(async (row) => ({ ...row, files: await this.getFiles(row.request) })),
+    );
+  }
+
+  /** File answers are storage keys; staff get a signed link and the original file name. */
+  private async getFiles({ fields, answers }: Pick<ServiceRequest, 'fields' | 'answers'>) {
+    const files: Record<string, { name: string; url: string | null }> = {};
+    for (const { id, type } of fields) {
+      const key = answers[id];
+      if (type !== SERVICE_FIELD_TYPE.FILE || typeof key !== 'string') continue;
+      files[id] = { name: posix.basename(key), url: await storedFileUrl(key) };
+    }
+    return files;
   }
 
   private async requireRequest(id: string) {
@@ -192,6 +192,10 @@ export class ServiceService extends BaseService {
     }
     if (status === SERVICE_REQUEST_STATUS.CANCELED) {
       await releasePayment(this, payment);
+      return await this.serviceRepository.updateRequest(id, {
+        status,
+        completionDate: DateTime.now(),
+      });
     }
 
     const isUndoingPickup = request.status === SERVICE_REQUEST_STATUS.PICKED_UP;
@@ -207,7 +211,12 @@ export class ServiceService extends BaseService {
       return updated;
     }
 
-    return await this.serviceRepository.updateRequest(id, { status });
+    const isDirectPickup =
+      status === SERVICE_REQUEST_STATUS.PICKED_UP && request.status !== SERVICE_REQUEST_STATUS.DONE;
+    return await this.serviceRepository.updateRequest(id, {
+      status,
+      ...(isDirectPickup && { completionDate: DateTime.now() }),
+    });
   }
 
   /** Reminds the customer that a finished request is waiting for pickup. */

@@ -1,6 +1,6 @@
 import { schema } from '$lib/server/db/schema';
 import { BaseRepository } from '$lib/server/repositories/base.repository';
-import { fileUrl, saveFile } from '$lib/server/utils/storage';
+import { saveFile, storedFileUrl } from '$lib/server/utils/storage';
 import { desc, eq, inArray } from 'drizzle-orm';
 
 function extensionOf(fileName: string) {
@@ -78,9 +78,11 @@ export class PrintRequestCommentRepository extends BaseRepository {
       .from(schema.printRequestCommentFile)
       .where(inArray(schema.printRequestCommentFile.commentId, commentIds));
 
-    return attachments.map((attachment) => ({
-      ...attachment,
-      fileUrl: fileUrl(attachment.fileUrl),
-    }));
+    return await Promise.all(
+      attachments.map(async (attachment) => ({
+        ...attachment,
+        fileUrl: await storedFileUrl(attachment.fileUrl),
+      })),
+    );
   }
 }

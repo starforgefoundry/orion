@@ -9,6 +9,7 @@ import type { PrintRequestDetail } from '$test/factory/print-request';
 import { newTestService, stubSettings, type ServiceMocks } from '$test/utils';
 import { cancelPayment, refundPayment } from '$lib/server/utils/payment';
 import { sendTemplate } from '$lib/server/utils/email';
+import { DateTime } from 'luxon';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('$lib/server/utils/payment', { spy: true });
@@ -435,6 +436,21 @@ describe(PrintRequestService.name, () => {
       );
       expect(result).toEqual(updated);
     });
+
+    it.each([
+      ['printing', { status: 'picked_up', completionDate: expect.any(DateTime) }],
+      ['done', { status: 'picked_up' }],
+    ] as const)(
+      'should date a pickup from %s only if it was not done yet',
+      async (from, updates) => {
+        const request = factory.printRequestDetail({ status: from });
+        stubStatusUpdate(request);
+
+        await sut.updatePrintRequestStatus(request.id, { status: 'picked_up' });
+
+        expect(mocks.printRequestRepository.update).toHaveBeenCalledWith(request.id, updates);
+      },
+    );
 
     it('should cancel the payment when status is canceled and payment exists', async () => {
       const payment = factory.payment({ squareInvoiceId: 'inv-456' });

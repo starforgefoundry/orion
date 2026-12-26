@@ -1,6 +1,6 @@
 import { env } from '$env/dynamic/private';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, stat } from 'node:fs/promises';
+import { access, mkdir, rm, stat } from 'node:fs/promises';
 import { dirname, posix, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -18,7 +18,12 @@ function storageRoot() {
 }
 
 function isCanonicalKey(key: string) {
-  return posix.normalize(key) === key && !key.startsWith('/') && !key.includes('\\');
+  return (
+    posix.normalize(key) === key &&
+    !key.startsWith('/') &&
+    !key.endsWith('/') &&
+    !key.includes('\\')
+  );
 }
 
 export function storagePath(key: string) {
@@ -47,6 +52,27 @@ export async function openFile(key: string) {
   return { size, stream: createReadStream(path) };
 }
 
+export function isMissingFile(e: unknown) {
+  return (e as NodeJS.ErrnoException)?.code === 'ENOENT';
+}
+
+export async function fileExists(key: string) {
+  try {
+    await access(storagePath(key));
+    return true;
+  } catch (e) {
+    if (isMissingFile(e)) return false;
+    throw e;
+  }
+}
+
+/** Returns whether there was a directory to delete. */
+export async function deleteDirectory(key: string) {
+  if (!(await fileExists(key))) return false;
+  await rm(storagePath(key), { recursive: true });
+  return true;
+}
+
 export function requiresSignature(key: string) {
   return SIGNED_PREFIXES.some((prefix) => key.startsWith(prefix));
 }
@@ -58,4 +84,9 @@ export function fileUrl(key: string | null | undefined): string | null {
 
   const url = `${FILE_ROUTE}/${encodeURI(key)}`;
   return requiresSignature(key) ? signUrl(url) : url;
+}
+
+/** A link to an upload that expires, or null once it is deleted. */
+export async function storedFileUrl(key: string) {
+  return (await fileExists(key)) ? fileUrl(key) : null;
 }

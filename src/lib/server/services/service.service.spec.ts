@@ -219,7 +219,7 @@ describe(ServiceService.name, () => {
   });
 
   describe('getRequests', () => {
-    it('signs file links using the field types saved with the request', async () => {
+    it('lists files using the field types saved with the request', async () => {
       // The text answer looks like a storage key but its field was never a file field.
       const row = stubRequest();
       row.request.fields = [FILE_FIELD, factory.serviceField({ id: 'note', type: 'text' })];
@@ -231,8 +231,7 @@ describe(ServiceService.name, () => {
 
       const [result] = await sut.getRequests();
 
-      expect(Object.keys(result.files)).toEqual(['design']);
-      expect(result.files.design.name).toBe('logo.svg');
+      expect(result.files).toEqual({ design: { name: 'logo.svg', url: null } });
     });
   });
 
@@ -279,6 +278,7 @@ describe(ServiceService.name, () => {
       expect(cancelPayment).toHaveBeenCalledWith(sut, payment);
       expect(mocks.serviceRepository.updateRequest).toHaveBeenCalledWith(REQUEST_ID, {
         status: SERVICE_REQUEST_STATUS.CANCELED,
+        completionDate: expect.any(DateTime),
       });
     });
 
@@ -291,6 +291,7 @@ describe(ServiceService.name, () => {
       expect(refundPayment).toHaveBeenCalledWith(sut, payment);
       expect(mocks.serviceRepository.updateRequest).toHaveBeenCalledWith(REQUEST_ID, {
         status: SERVICE_REQUEST_STATUS.CANCELED,
+        completionDate: expect.any(DateTime),
       });
     });
 
@@ -348,6 +349,17 @@ describe(ServiceService.name, () => {
       });
     });
 
+    it('records the finish date when a request is picked up without being marked done', async () => {
+      stubRequest({ ...PRICED, status: PAYMENT_STATUS.PAID }, SERVICE_REQUEST_STATUS.IN_PROGRESS);
+
+      await sut.updateRequestStatus({ id: REQUEST_ID, status: SERVICE_REQUEST_STATUS.PICKED_UP });
+
+      expect(mocks.serviceRepository.updateRequest).toHaveBeenCalledWith(REQUEST_ID, {
+        status: SERVICE_REQUEST_STATUS.PICKED_UP,
+        completionDate: expect.any(DateTime),
+      });
+    });
+
     it('does not resend the ready email when pickup is undone', async () => {
       stubRequest(PRICED, SERVICE_REQUEST_STATUS.PICKED_UP);
 
@@ -375,6 +387,7 @@ describe(ServiceService.name, () => {
       expect(cancelPayment).not.toHaveBeenCalled();
       expect(mocks.serviceRepository.updateRequest).toHaveBeenCalledWith(REQUEST_ID, {
         status: SERVICE_REQUEST_STATUS.CANCELED,
+        completionDate: expect.any(DateTime),
       });
     });
 

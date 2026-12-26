@@ -1,3 +1,4 @@
+import { NotFoundError } from '$lib/errors';
 import { HTTP_STATUS } from '$lib/http';
 import { printFilesService } from '$lib/server/services/print-files.service';
 import { fuckmeshCorsHeaders } from '$lib/server/utils/cors';
@@ -14,7 +15,10 @@ export const GET: RequestHandler = async ({ params, url }) => {
     error(HTTP_STATUS.FORBIDDEN, 'This link is invalid or has expired');
   }
 
-  const zip = await printFilesService.downloadRequestZIP(params.id);
+  const zip = await printFilesService.downloadRequestZIP(params.id).catch((e: unknown) => {
+    if (e instanceof NotFoundError) error(e.status, e.message);
+    throw e;
+  });
 
   return new Response(Readable.toWeb(zip) as ReadableStream, {
     headers: {

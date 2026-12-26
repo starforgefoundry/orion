@@ -1,6 +1,6 @@
 import { schema } from '$lib/server/db/schema';
 import { BaseRepository } from '$lib/server/repositories/base.repository';
-import { fileUrl, openFile, saveFile } from '$lib/server/utils/storage';
+import { deleteDirectory, fileExists, openFile, saveFile } from '$lib/server/utils/storage';
 import { eq } from 'drizzle-orm';
 import { Readable } from 'node:stream';
 
@@ -38,13 +38,19 @@ export class PrintFilesRepository extends BaseRepository {
     await this.db.insert(schema.printRequestFile).values(fileUploads);
   }
 
-  async getForRequest(id: string) {
+  async areStored(printRequestId: string) {
     const files = await this.db
-      .select()
+      .select({ key: schema.printRequestFile.fileUrl })
       .from(schema.printRequestFile)
-      .where(eq(schema.printRequestFile.printRequestId, id));
+      .where(eq(schema.printRequestFile.printRequestId, printRequestId));
 
-    return files.map((file) => ({ ...file, fileUrl: fileUrl(file.fileUrl) }));
+    const stored = await Promise.all(files.map(({ key }) => fileExists(key)));
+    return stored.every(Boolean);
+  }
+
+  /** Deletes the uploaded parts and the comment attachments. */
+  async deleteForRequest(printRequestId: string) {
+    return await deleteDirectory(`print_requests/${printRequestId}`);
   }
 
   async openForRequest(printRequestId: string) {
