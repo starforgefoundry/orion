@@ -79,9 +79,11 @@ export function initialStatus(status: PaymentStatus, total: number): PaymentStat
   return status === PAYMENT_STATUS.PENDING && total === 0 ? PAYMENT_STATUS.PAID : status;
 }
 
-/** What the customer has actually paid and not been refunded. */
+const PAID_STATUSES: PaymentStatus[] = [PAYMENT_STATUS.PAID, PAYMENT_STATUS.PROCESSING];
+
+/** What the customer has paid and not been refunded, with a charge that Square did not confirm yet. */
 export function amountPaid(payment: { status: PaymentStatus; total: number } | null) {
-  return payment?.status === PAYMENT_STATUS.PAID ? payment.total : 0;
+  return payment && PAID_STATUSES.includes(payment.status) ? payment.total : 0;
 }
 
 type OnlinePayment = {

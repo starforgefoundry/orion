@@ -19,7 +19,12 @@
   const checkout = $derived(checkoutQuery.current);
 
   async function pay(sourceId: string) {
-    await payPayment({ id: checkout!.id, sourceId });
+    try {
+      await payPayment({ id: checkout!.id, sourceId });
+    } catch (error) {
+      await checkoutQuery.refresh();
+      throw error;
+    }
     toast.success('Payment received. Thank you!');
   }
 </script>
