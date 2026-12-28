@@ -5,6 +5,7 @@
   import MailIcon from '@lucide/svelte/icons/mail';
   import PackageCheckIcon from '@lucide/svelte/icons/package-check';
   import PackageXIcon from '@lucide/svelte/icons/package-x';
+  import SendIcon from '@lucide/svelte/icons/send';
   import XIcon from '@lucide/svelte/icons/x';
   import type { RequestDetail } from './request-detail.svelte';
 
@@ -30,7 +31,13 @@
       Send Pickup Reminder
     </Button>
   {/if}
-  {#if detail.canEditPayment || detail.canCreatePayment}
+  {#if detail.canSendBill}
+    <Button variant="outline" onclick={() => detail.sendBill()}>
+      <SendIcon />
+      Send {detail.billingType}{detail.plates.data?.billSent ? ' Again' : ''}
+    </Button>
+  {/if}
+  {#if detail.canTypePayment}
     <Button variant="outline" onclick={() => detail.openPayment()}>
       <DollarSignIcon />
       {detail.canEditPayment ? 'Edit' : 'Create'}

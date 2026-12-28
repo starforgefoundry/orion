@@ -14,7 +14,7 @@ describe(KanbanDrag.name, () => {
 
   it('reports a drop into another column and resets', async () => {
     const onDrop = vi.fn();
-    const drag = new KanbanDrag(COLUMNS, onDrop);
+    const drag = new KanbanDrag(() => COLUMNS, onDrop);
 
     drag.dragStart(dragEvent(), 'card-1', 'todo');
     drag.dragOver(dragEvent(), 'doing');
@@ -28,7 +28,7 @@ describe(KanbanDrag.name, () => {
 
   it('ignores a drop back into the starting column', async () => {
     const onDrop = vi.fn();
-    const drag = new KanbanDrag(COLUMNS, onDrop);
+    const drag = new KanbanDrag(() => COLUMNS, onDrop);
 
     drag.dragStart(dragEvent(), 'card-1', 'todo');
     await drag.drop(dragEvent(), 'todo');

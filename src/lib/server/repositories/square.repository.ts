@@ -1,3 +1,4 @@
+import { UserError } from '$lib/errors';
 import { schema, type SquareWebhookLog } from '$lib/server/db/schema';
 import { BaseRepository } from '$lib/server/repositories/base.repository';
 import { SQUARE_CURRENCY, type SquareWebhook } from '$lib/server/utils/square';
@@ -14,6 +15,7 @@ import type {
 
 const SUBSCRIPTION_REFUND_KEY_PREFIX = 'refund-';
 const INVOICE_PAID_STATUS = 'PAID';
+const INVOICE_PAID_MESSAGE = 'The customer paid the Square invoice already. Try again in a minute.';
 const SUBSCRIPTION_REFUND_REASON = 'Membership access ended';
 
 export class SquareRepository extends BaseRepository {
@@ -71,6 +73,7 @@ export class SquareRepository extends BaseRepository {
     if (!invoice) {
       throw new Error('Invoice not found');
     }
+    if (invoice.status === INVOICE_PAID_STATUS) throw new UserError(INVOICE_PAID_MESSAGE);
 
     if (invoice.status === 'DRAFT') {
       await this.square.invoices.delete({

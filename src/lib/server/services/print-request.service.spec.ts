@@ -38,6 +38,7 @@ describe(PrintRequestService.name, () => {
 
   beforeEach(() => {
     ({ sut, mocks } = newTestService(PrintRequestService));
+    mocks.paymentRepository.startRelease.mockResolvedValue(undefined);
     mocks.printMaterialsRepository.getAvailable.mockResolvedValue(
       AVAILABLE_MATERIAL_IDS.map((id) => factory.printMaterial({ id })),
     );

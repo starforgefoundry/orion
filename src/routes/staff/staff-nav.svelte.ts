@@ -9,9 +9,13 @@ export class StaffNav {
   private readonly expanded = new SvelteSet<string>();
 
   constructor(
-    readonly areas: NavArea[],
+    private readonly getAreas: () => NavArea[],
     private readonly pathname: () => string,
   ) {}
+
+  get areas() {
+    return this.getAreas();
+  }
 
   isPageActive(navPage: NavPage) {
     return this.pathname().startsWith(navPage.href);

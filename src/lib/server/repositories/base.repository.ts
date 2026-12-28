@@ -22,6 +22,7 @@ export class BaseRepository {
 
   protected get square(): SquareClient {
     if (!this._square) {
+      if (!env.SQUARE_TOKEN) throw new Error('SQUARE_TOKEN is not configured');
       this._square = new SquareClient({
         token: env.SQUARE_TOKEN,
         baseUrl: squareApiUrl(),

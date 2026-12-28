@@ -5,23 +5,60 @@ import type {
   UpdatePrintRequestDto,
   UpdatePrintRequestStatusDto,
 } from '$lib/remotes/dtos/print-request.dto';
-import type { PrintRequest } from '$lib/server/db/schema';
-import { NotFoundError, UserError } from '$lib/errors';
+import type { Payment, PrintRequest } from '$lib/server/db/schema';
+import { ConflictError, NotFoundError, UserError } from '$lib/errors';
 import { DISCORD_COLOR } from '$lib/server/repositories/discord.repository';
-import { BaseService } from '$lib/server/services/base.service';
+import { BaseService, type ServiceRepositories } from '$lib/server/services/base.service';
 import { runInBackground } from '$lib/server/utils/background';
 import { SENDERS } from '$lib/server/utils/email-templates/senders';
 import { sendTemplate } from '$lib/server/utils/email';
 import { printQueueUrl, printRequestStatusUrl } from '$lib/server/utils/payment-links';
-import { readyPaymentNote, releasePayment } from '$lib/server/utils/work-order';
-import { quoteRequiresCard } from '$lib/utils/billing';
+import { isPlateFinished } from '$lib/server/utils/print-jobs';
+import { cancelRequestJobs, changeRequest, getRequestPlates } from '$lib/server/utils/print-plates';
+import { readyPaymentNote, releasePayment, requireNoCharge } from '$lib/server/utils/work-order';
+import { PAYMENT_STATUS, quoteRequiresCard } from '$lib/utils/billing';
 import { materialLabel } from '$lib/utils/print-materials';
-import { PRINT_REQUEST_STATUS, printSubmissionProblem } from '$lib/utils/print-request';
+import {
+  CLOSED_STATUSES,
+  PRINT_REQUEST_STATUS,
+  printSubmissionProblem,
+} from '$lib/utils/print-request';
 import { closureMessage, HOURS_AREA } from '$lib/utils/hours';
 import { spaceDate } from '$lib/utils/space';
 import { DateTime } from 'luxon';
 
+const SYSTEM = 'system';
+
 export class PrintSubmissionError extends UserError {}
+
+function requirePaid(payment: Payment | undefined) {
+  if (!payment || payment.total === 0 || payment.organizationId) return;
+  if (payment.status !== PAYMENT_STATUS.PAID) {
+    throw new ConflictError('The customer must pay before the pickup');
+  }
+}
+
+/** Plates have a price, so a pickup with no bill loses it. */
+async function requireNoPlates({ printPlateRepository }: ServiceRepositories, id: string) {
+  if ((await printPlateRepository.getByRequests([id])).length > 0) {
+    throw new ConflictError('Send the bill before the pickup');
+  }
+}
+
+async function requireFinishedPlates(repositories: ServiceRepositories, id: string) {
+  const plates = await getRequestPlates(repositories, id);
+  const unfinished = plates.filter((plate) => !isPlateFinished(plate.jobs));
+  if (unfinished.length > 0) {
+    throw new ConflictError(`Plates that are not done: ${unfinished.length} of ${plates.length}`);
+  }
+}
+
+function isUnmarkingPickup(
+  request: Pick<PrintRequest, 'status'> | undefined,
+  { status }: UpdatePrintRequestStatusDto,
+) {
+  return request?.status === PRINT_REQUEST_STATUS.PICKED_UP && status === PRINT_REQUEST_STATUS.DONE;
+}
 
 export class PrintRequestService extends BaseService {
   async submitPrintRequest(dto: SubmitPrintRequestDto) {
@@ -67,47 +104,67 @@ export class PrintRequestService extends BaseService {
   }
 
   async updatePrintRequest(id: string, updates: UpdatePrintRequestDto) {
-    const updated = await this.printRequestRepository.update(id, updates);
+    return await this.inTransaction((repositories) =>
+      changeRequest(repositories, id, () =>
+        repositories.printRequestRepository.update(id, updates),
+      ),
+    );
+  }
 
+  async updatePrintRequestStatus(id: string, dto: UpdatePrintRequestStatusDto, actor = SYSTEM) {
+    const { request, payment, updated } = await this.inTransaction((repositories) =>
+      changeRequest(repositories, id, () => this.changeStatus(repositories, id, dto, actor)),
+    );
+
+    if (dto.status === PRINT_REQUEST_STATUS.CANCELED && payment) {
+      // The request stays canceled, and `endStoppedReleases` tries again.
+      await releasePayment(this, payment).catch((error) => {
+        console.error(`Could not release the payment of print request ${id}:`, error);
+      });
+    }
+    if (dto.status === PRINT_REQUEST_STATUS.DONE && !isUnmarkingPickup(request, dto)) {
+      runInBackground(this.sendPickupNotification(id), 'send pickup notification');
+    }
     return updated;
   }
 
-  async updatePrintRequestStatus(id: string, dto: UpdatePrintRequestStatusDto) {
-    const request = await this.printRequestRepository.getById(id);
+  /** Runs with the lock of the request, so the payer and the plates cannot change. */
+  private async changeStatus(
+    repositories: ServiceRepositories,
+    id: string,
+    dto: UpdatePrintRequestStatusDto,
+    actor: string,
+  ) {
+    const request = await repositories.printRequestRepository.getById(id);
     const payment = request?.paymentId
-      ? await this.paymentRepository.getById(request?.paymentId)
+      ? await repositories.paymentRepository.getById(request.paymentId)
       : undefined;
-
     const updates: Partial<PrintRequest> = { status: dto.status };
-    const isUnmarkingPickup =
-      request?.status === PRINT_REQUEST_STATUS.PICKED_UP &&
-      dto.status === PRINT_REQUEST_STATUS.DONE;
 
-    if (dto.status === PRINT_REQUEST_STATUS.DONE && !isUnmarkingPickup) {
-      updates.completionDate = DateTime.now();
-
-      if (payment?.organizationId) {
-        await this.paymentRepository.markPaid(payment.id);
-      }
-
-      runInBackground(this.sendPickupNotification(id), 'send pickup notification');
+    switch (dto.status) {
+      case PRINT_REQUEST_STATUS.PICKED_UP:
+        requirePaid(payment);
+        if (!payment) await requireNoPlates(repositories, id);
+        if (request?.status !== PRINT_REQUEST_STATUS.DONE && request?.status !== dto.status) {
+          updates.completionDate = DateTime.now();
+        }
+        break;
+      case PRINT_REQUEST_STATUS.DONE:
+        if (!dto.confirmUnfinished) await requireFinishedPlates(repositories, id);
+        if (isUnmarkingPickup(request, dto)) break;
+        updates.completionDate = DateTime.now();
+        if (payment?.organizationId) await repositories.paymentRepository.markPaid(payment.id);
+        break;
+      case PRINT_REQUEST_STATUS.CANCELED:
+        requireNoCharge(payment);
+        if (payment) await repositories.paymentRepository.startRelease(payment);
+        updates.completionDate = DateTime.now();
+        break;
     }
 
-    const isDirectPickup =
-      dto.status === PRINT_REQUEST_STATUS.PICKED_UP &&
-      request?.status !== PRINT_REQUEST_STATUS.DONE &&
-      request?.status !== PRINT_REQUEST_STATUS.PICKED_UP;
-    if (isDirectPickup) updates.completionDate = DateTime.now();
-
-    if (dto.status === PRINT_REQUEST_STATUS.CANCELED) {
-      updates.completionDate = DateTime.now();
-
-      if (payment) await releasePayment(this, payment);
-    }
-
-    const updated = await this.printRequestRepository.update(id, updates);
-
-    return updated;
+    const updated = await repositories.printRequestRepository.update(id, updates);
+    if (CLOSED_STATUSES.includes(dto.status)) await cancelRequestJobs(repositories, id, actor);
+    return { request, payment, updated };
   }
 
   async updatePartQuantity(dto: UpdatePartQuantityDto) {
@@ -164,6 +221,7 @@ export class PrintRequestService extends BaseService {
         lineItems: payment.lineItems,
         discounts: payment.discounts,
         total: payment.total,
+        quoteVersion: payment.quoteVersion,
         paymentDate: payment.paymentDate?.toISO() ?? null,
         billedToOrganization: payment.organizationId !== null,
         invoiceUrl: payment.squareInvoiceId ? payment.paymentUrl : null,

@@ -5,7 +5,7 @@ import {
   updateAMSDto,
   updatePrintMaterialDto,
 } from '$lib/remotes/dtos/print-materials.dto';
-import { staffOnly } from '$lib/server/remote-utils';
+import { staffOnly, verifyAuth } from '$lib/server/remote-utils';
 import { printMaterialsService } from '$lib/server/services/print-materials.service';
 
 export const getPrintMaterials = query(staffOnly(() => printMaterialsService.getMaterials()));
@@ -53,6 +53,6 @@ export const updateAMSForPrinter = command(
   staffOnly(async (dto) => {
     const { printer_id, ...updates } = dto;
 
-    return await printMaterialsService.updateAMS(printer_id, updates);
+    return await printMaterialsService.updateAMS(printer_id, updates, verifyAuth().email);
   }),
 );

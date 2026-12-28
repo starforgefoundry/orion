@@ -1,5 +1,6 @@
-import type { PrintRequest } from '$lib/server/db/schema';
+import { schema, type PrintRequest } from '$lib/server/db/schema';
 import { describeWithDatabase, useTestDatabase } from '$test/db';
+import { factory } from '$test/factory';
 import { DateTime } from 'luxon';
 import { beforeEach, expect, it } from 'vitest';
 import { PrintRequestRepository } from './print-request.repository';
@@ -119,5 +120,27 @@ describeWithDatabase('PrintRequestRepository.getIdsFinishedBefore', () => {
     const ids = await new PrintRequestRepository(database.db).getIdsFinishedBefore(CUTOFF);
 
     expect(ids.sort()).toEqual(expired.sort());
+  });
+});
+
+describeWithDatabase('PrintRequestRepository.getAll', () => {
+  const database = useTestDatabase('print_request');
+
+  it('has every open request, also behind 100 newer closed ones', async () => {
+    const { id: material } = await database.insert.printMaterial();
+    const submitted = (daysAgo: number) => DateTime.now().minus({ days: daysAgo });
+    const open = await database.insert.printRequest({ material, submissionDate: submitted(365) });
+    const closed = Array.from({ length: 101 }, (_, index) =>
+      factory.printRequest({
+        material,
+        status: 'picked_up',
+        submissionDate: submitted(index),
+      }),
+    );
+    await database.db.insert(schema.printRequest).values(closed);
+
+    const ids = (await new PrintRequestRepository(database.db).getAll()).map(({ id }) => id);
+
+    expect(ids).toEqual([...closed.slice(0, 100).map(({ id }) => id), open.id]);
   });
 });

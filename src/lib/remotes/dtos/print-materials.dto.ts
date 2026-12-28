@@ -10,11 +10,13 @@ const tagIdDto = v.nullable(
   ),
 );
 
-/** A filament picked from the Bambuddy catalog. The server looks up its color and filament id. */
+/** A color of a product. The server looks up its filament id. */
 export const materialFilamentDto = v.object({
   vendor: v.string(),
   materialType: v.string(),
-  colorName: v.string(),
+  colorName: v.pipe(v.string(), v.trim(), v.minLength(1)),
+  /** Staff type it for OrionFarm. The Bambuddy catalog has its own color values. */
+  colorHex: v.optional(v.pipe(v.string(), v.regex(/^#[0-9a-f]{6}$/i), v.toUpperCase())),
 });
 export type MaterialFilamentDto = v.InferOutput<typeof materialFilamentDto>;
 

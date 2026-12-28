@@ -19,7 +19,8 @@
     <div class="min-w-0">
       <p class="font-medium">Bambuddy connected</p>
       <p class="text-xs text-muted-foreground">
-        Signed in as {status.current.username} · {status.current.printerCount} printers
+        Signed in as {status.current.username} · {status.current.printerCount}
+        {status.current.printerCount === 1 ? 'printer' : 'printers'}
       </p>
     </div>
   {:else}

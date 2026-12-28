@@ -47,9 +47,16 @@ describe(PaymentService.name, () => {
   });
 
   it('charges the card for an unpaid bill', async () => {
-    const paid = await sut.pay({ id: PAYMENT_ID, sourceId: 'card-token' });
+    const paid = await sut.pay({ id: PAYMENT_ID, quoteVersion: 1, sourceId: 'card-token' });
 
     expect(paid.status).toBe(PAYMENT_STATUS.PAID);
+  });
+
+  it('refuses a payment for an old price', async () => {
+    await expect(
+      sut.pay({ id: PAYMENT_ID, quoteVersion: 0, sourceId: 'card-token' }),
+    ).rejects.toThrow('The price changed');
+    expect(chargePayment).not.toHaveBeenCalled();
   });
 
   it('lets an organization pay its balance', async () => {
@@ -58,7 +65,9 @@ describe(PaymentService.name, () => {
     );
 
     expect((await sut.getCheckout(PAYMENT_ID))?.payable).toBe(true);
-    await expect(sut.pay({ id: PAYMENT_ID, sourceId: 'card-token' })).resolves.toBeDefined();
+    await expect(
+      sut.pay({ id: PAYMENT_ID, quoteVersion: 1, sourceId: 'card-token' }),
+    ).resolves.toBeDefined();
   });
 
   it.each<[string, Partial<Payment>]>([
@@ -73,9 +82,9 @@ describe(PaymentService.name, () => {
     mocks.paymentRepository.getById.mockResolvedValue(storedPayment(overrides));
 
     expect((await sut.getCheckout(PAYMENT_ID))?.payable).toBe(false);
-    await expect(sut.pay({ id: PAYMENT_ID, sourceId: 'card-token' })).rejects.toThrow(
-      PaymentStateError,
-    );
+    await expect(
+      sut.pay({ id: PAYMENT_ID, quoteVersion: 1, sourceId: 'card-token' }),
+    ).rejects.toThrow(PaymentStateError);
     expect(chargePayment).not.toHaveBeenCalled();
   });
 });

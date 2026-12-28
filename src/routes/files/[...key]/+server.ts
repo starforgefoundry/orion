@@ -14,9 +14,12 @@ import { Readable } from 'node:stream';
 const PUBLIC_CACHE = 'public, max-age=31536000, immutable';
 const SIGNED_CACHE = 'private, max-age=3600';
 
+// A header accepts no other characters. The second name has the complete text.
+const NOT_IN_HEADER = /[^ -~]|["\\]/g;
+
 function contentDisposition(key: string) {
   const fileName = posix.basename(key);
-  return `attachment; filename="${fileName.replace(/["\\]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
+  return `attachment; filename="${fileName.replace(NOT_IN_HEADER, '_')}"; filename*=UTF-8''${encodeURIComponent(fileName)}`;
 }
 
 export const GET: RequestHandler = async ({ params, url }) => {

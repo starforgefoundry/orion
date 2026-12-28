@@ -1,5 +1,6 @@
 import type { Database } from '$lib/server/db';
-import { schema, type Member } from '$lib/server/db/schema';
+import { createFarmSchema } from '$lib/server/db/create-farm-schema';
+import { schema, type Member, type PrintMaterial } from '$lib/server/db/schema';
 import { factory, newId } from '$test/factory';
 import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import { drizzle } from 'drizzle-orm/postgres-js';
@@ -15,6 +16,8 @@ export const MIGRATIONS_DIR = fileURLToPath(
 );
 const STATEMENT_BREAKPOINT = '--> statement-breakpoint';
 const CONNECTION_OPTIONS = { max: 1, onnotice: () => {} };
+// Enough for two transactions that wait for each other, and a reader.
+const FARM_CONNECTION_OPTIONS = { ...CONNECTION_OPTIONS, max: 4 };
 // Rows the migrations insert that the app expects to exist.
 const SEEDED_TABLES = new Set([getTableConfig(schema.emailTemplate).name]);
 
@@ -40,6 +43,9 @@ export function rowInserter(database: TestDatabase) {
     };
   }
 
+  const product = inserter(schema.printFilamentProduct, factory.printFilamentProduct);
+  const material = inserter(schema.printMaterial, factory.printMaterial);
+
   return {
     user: inserter(schema.user, factory.user),
     member: inserter(schema.member, (overrides?: Partial<Member>) =>
@@ -57,7 +63,10 @@ export function rowInserter(database: TestDatabase) {
     classBooking: inserter(schema.classBooking, factory.classBooking),
     carBayBooking: inserter(schema.carBayBooking, factory.carBayBooking),
     carBayClosure: inserter(schema.carBayClosure, factory.carBayClosure),
-    printMaterial: inserter(schema.printMaterial, factory.printMaterial),
+    printFilamentProduct: product,
+    /** Makes the product of the material too, unless the test names one. */
+    printMaterial: async (overrides: Partial<PrintMaterial> = {}) =>
+      material({ productId: overrides.productId ?? (await product()).id, ...overrides }),
     printRequest: inserter(schema.printRequest, factory.printRequest),
     printRequestFile: inserter(schema.printRequestFile, factory.printRequestFile),
     service: inserter(schema.service, factory.service),
@@ -75,7 +84,7 @@ function databaseUrl(name: string) {
  * Creates an empty database for one spec file and drops it afterwards. Each file gets its own
  * database because vitest runs files in parallel.
  */
-export function useEmptyDatabase(name: string): TestDatabase {
+export function useEmptyDatabase(name: string, options = CONNECTION_OPTIONS): TestDatabase {
   const databaseName = `orion_${name}_test`;
   const admin = postgres(TEST_DATABASE_URL ?? '', CONNECTION_OPTIONS);
   const handle = {} as TestDatabase;
@@ -83,7 +92,7 @@ export function useEmptyDatabase(name: string): TestDatabase {
   beforeAll(async () => {
     await admin.unsafe(`DROP DATABASE IF EXISTS ${databaseName} WITH (FORCE)`);
     await admin.unsafe(`CREATE DATABASE ${databaseName}`);
-    handle.sql = postgres(databaseUrl(databaseName), CONNECTION_OPTIONS);
+    handle.sql = postgres(databaseUrl(databaseName), options);
     handle.db = drizzle(handle.sql);
   });
 
@@ -97,8 +106,8 @@ export function useEmptyDatabase(name: string): TestDatabase {
 }
 
 /** A migrated database whose tables are emptied before every test. */
-export function useTestDatabase(name: string) {
-  const handle = useEmptyDatabase(name);
+export function useTestDatabase(name: string, options = CONNECTION_OPTIONS) {
+  const handle = useEmptyDatabase(name, options);
   const tables = Object.values(schema)
     .map((table) => getTableConfig(table).name)
     .filter((table) => !SEEDED_TABLES.has(table));
@@ -112,6 +121,21 @@ export function useTestDatabase(name: string) {
   });
 
   return Object.assign(handle, { insert: rowInserter(handle) });
+}
+
+/** A migrated database that also has the schema of OrionFarm, from its contract. */
+export function useFarmDatabase(name: string) {
+  const handle = useTestDatabase(name, FARM_CONNECTION_OPTIONS);
+
+  beforeAll(async () => {
+    await createFarmSchema(handle.sql);
+  });
+
+  beforeEach(async () => {
+    await handle.sql`TRUNCATE farm.printer, farm.job, farm.outbox RESTART IDENTITY CASCADE`;
+  });
+
+  return handle;
 }
 
 export async function runMigrationFile(sql: postgres.Sql, tag: string) {

@@ -1,0 +1,1055 @@
+openapi: 3.1.0
+info:
+  title: OrionFarm control API
+  version: 1.0.0
+  license:
+    name: AGPL-3.0-only
+    identifier: AGPL-3.0-only
+  description: |
+    Orion calls this API on the internal listener of OrionFarm (design 1.3, 1.7).
+    Jobs have no call: they are rows of `farm.job` (farm-schema.sql).
+
+    Rules for all calls:
+    - JSON names are snake_case. Times are RFC 3339 in UTC. Weights are milligrams.
+    - No field is `null`. An empty value is absent.
+    - `actor` is the email of the staff member who does the action. OrionFarm stores it as text.
+    - Each error has the `Error` form with the content type `application/problem+json`.
+      `type` is a value of `ErrorCode`. This is the `HTTPError` of fuego.
+    - Nobody sends a call again automatically.
+servers:
+  - url: http://orionfarm:8080
+    description: Internal listener. The address is a configuration value.
+security:
+  - serviceToken: []
+tags:
+  - name: health
+    description: The health check
+  - name: printers
+    description: Live state, slots, commands, mode and camera of a printer
+  - name: prints
+    description: The prints that the printers did
+  - name: dispatch
+    description: The switch for automatic starts
+  - name: buttons
+    description: The print buttons
+
+paths:
+  /healthz:
+    get:
+      operationId: getHealth
+      tags: [health]
+      summary: Health of OrionFarm
+      description: |
+        `503` when OrionFarm cannot write to Postgres or does not hold its lock. No plate starts then.
+        Orion shows "farm offline" when the call fails or gives `503` (4.5).
+      security: []
+      responses:
+        '200':
+          description: OrionFarm works.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+              example: { status: ok, version: 1.0.0 }
+        '503':
+          description: OrionFarm does not work.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+              example: { status: failing, version: 1.0.0, reason: postgres }
+
+  /v1/printers:
+    get:
+      operationId: listPrinters
+      tags: [printers]
+      summary: All printers and the dispatch switch
+      description: Orion keeps the reply for 2 s.
+      responses:
+        '200':
+          description: The printers in the order of the printer list.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PrinterList' }
+              example:
+                dispatch:
+                  on: true
+                  reason: staff
+                  actor: staff@example.org
+                  changed_at: '2027-01-04T14:00:00Z'
+                printers:
+                  - id: p1s-1
+                    name: P1S A
+                    model: P1S
+                    mode: control
+                    mode_actor: staff@example.org
+                    mode_changed_at: '2027-01-04T14:00:00Z'
+                    connection: live
+                    report_age_ms: 850
+                    state: printing
+                    checks: []
+                    bed: { state: occupied, rev: 41, changed_at: '2027-01-04T15:02:11Z', actor: system }
+                    print:
+                      id: 0c1f3f4e-8a53-4f0c-9d0e-3b1c3a7f2a10
+                      printer_id: p1s-1
+                      job_id: 5b0e9c3a-2d0b-4b55-9a0e-7b5a2f0c9e11
+                      task_id: 31622400
+                      name: 2/5 Rover arm
+                      state: printing
+                      started_at: '2027-01-04T15:02:40Z'
+                      end_uncertain: false
+                      percent: 64
+                      slot_map:
+                        - { filament_index: 0, slot: 1, material_ref: 6a1d5c0e-2f6f-4f38-9b55-0a2c1f7e4d21 }
+                      use:
+                        - { filament_index: 0, material_ref: 6a1d5c0e-2f6f-4f38-9b55-0a2c1f7e4d21, milligrams: 8000, source: percent }
+                    progress: { percent: 64, layer: 192, total_layers: 300, remaining_seconds: 5040 }
+                    slots:
+                      - { slot: 0, ams_id: 0, tray_id: 0, state: assigned, material_ref: 9d2b7a44-6f0e-4c1b-8e1a-5c3d2b1a0f32, setting_written: true, reported: { type: PLA, color: FAFAFAFF, filament_id: GFL99 } }
+                      - { slot: 1, ams_id: 0, tray_id: 1, state: assigned, material_ref: 6a1d5c0e-2f6f-4f38-9b55-0a2c1f7e4d21, setting_written: true, reported: { type: PLA, color: 255AACFF, filament_id: GFL99 } }
+                      - { slot: 2, ams_id: 0, tray_id: 2, state: loaded_unknown, setting_written: true, reported: { type: PETG, color: 898D97FF, filament_id: GFG99 } }
+                      - { slot: 3, ams_id: 0, tray_id: 3, state: empty, setting_written: true }
+                    errors: []
+        '401': { $ref: '#/components/responses/Error' }
+
+  /v1/printers/{printer_id}:
+    get:
+      operationId: getPrinter
+      tags: [printers]
+      summary: One printer
+      parameters:
+        - $ref: '#/components/parameters/PrinterId'
+      responses:
+        '200':
+          description: The printer.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Printer' }
+              example:
+                id: h2s-1
+                name: H2S
+                model: H2S
+                mode: control
+                mode_actor: staff@example.org
+                mode_changed_at: '2027-01-04T14:00:00Z'
+                connection: live
+                report_age_ms: 1200
+                state: idle
+                checks:
+                  - reason: start_unknown
+                    raised_at: '2027-01-04T13:51:00Z'
+                    job_id: 5b0e9c3a-2d0b-4b55-9a0e-7b5a2f0c9e11
+                    answers: [did_not_start, printed, failed]
+                bed: { state: occupied, rev: 12, changed_at: '2027-01-04T13:49:00Z', actor: system }
+                slots: []
+                errors: []
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /v1/printers/{printer_id}/slots/{slot}:
+    put:
+      operationId: setSlot
+      tags: [printers]
+      summary: Set the material of a slot
+      description: |
+        OrionFarm stores `material_ref` immediately, and the slot becomes `assigned`.
+        It then writes the setting to the printer. If the slot feeds a print, it writes the setting
+        after the print, and `setting_written` is `false` until then (2.8).
+        The call does not wait for the printer.
+      parameters:
+        - $ref: '#/components/parameters/PrinterId'
+        - $ref: '#/components/parameters/Slot'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SlotAssignment' }
+            example:
+              actor: staff@example.org
+              material_ref: 6a1d5c0e-2f6f-4f38-9b55-0a2c1f7e4d21
+              setting: { filament_id: GFL99, type: PLA, color: 255AACFF, nozzle_temp_min: 190, nozzle_temp_max: 230 }
+      responses:
+        '200':
+          description: The slot after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Slot' }
+              example: { slot: 1, ams_id: 0, tray_id: 1, state: assigned, material_ref: 6a1d5c0e-2f6f-4f38-9b55-0a2c1f7e4d21, setting_written: true, reported: { type: PLA, color: 255AACFF, filament_id: GFL99 } }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /v1/printers/{printer_id}/commands:
+    post:
+      operationId: sendCommand
+      tags: [printers]
+      summary: Send one command and wait for its result
+      description: |
+        The reply waits for the result, 15 s at most. A command is never stored for later.
+
+        | `type` | Necessary fields | Effect |
+        |---|---|---|
+        | `pause`, `resume`, `stop` | `print_id` | The plain MQTT command (2.9) |
+        | `error_action` | `print_id` if a print is open, `error_id`, `action` | The catalog command of the action (2.9) |
+        | `clear_bed` | `bed_rev` | Bed `needs_clear` to `clear_pending` (2.3) |
+        | `cancel_clear` | `bed_rev` | Bed `clear_pending` to `needs_clear` |
+        | `answer_check` | `check`, `answer`. `use` only with `print_unknown`. | The answer of the watch rule |
+        | `refresh` | None | `pushall` |
+
+        A guard that refuses the command gives `409` with a code, and nothing goes to the printer.
+        `pause`, `resume`, `stop` and `error_action` are refused in `observe` mode.
+        `200` means that the command was accepted: `result` says what the printer did.
+        `clear_bed`, `cancel_clear` and `answer_check` change only stored state, and their result is `acknowledged`.
+        The answer `stop` of `print_found` and the answer `did_not_start` send a stop command, and their result is the result of that command.
+      parameters:
+        - $ref: '#/components/parameters/PrinterId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Command' }
+            examples:
+              stop:
+                value: { type: stop, actor: staff@example.org, print_id: 0c1f3f4e-8a53-4f0c-9d0e-3b1c3a7f2a10 }
+              error_action:
+                value: { type: error_action, actor: staff@example.org, print_id: 0c1f3f4e-8a53-4f0c-9d0e-3b1c3a7f2a10, error_id: 7e4b1c2d-3a5f-4e6b-8c7d-9e0f1a2b3c4d, action: continue }
+              clear_bed:
+                value: { type: clear_bed, actor: staff@example.org, bed_rev: 41 }
+              answer_check:
+                value:
+                  type: answer_check
+                  actor: staff@example.org
+                  check: print_unknown
+                  answer: failed
+                  use: [{ filament_index: 0, milligrams: 8000 }]
+              refresh:
+                value: { type: refresh, actor: staff@example.org }
+      responses:
+        '200':
+          description: The result, and the printer after it.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CommandReply' }
+              example:
+                result: acknowledged
+                printer:
+                  id: p1s-1
+                  name: P1S A
+                  model: P1S
+                  mode: control
+                  mode_actor: staff@example.org
+                  mode_changed_at: '2027-01-04T14:00:00Z'
+                  connection: live
+                  report_age_ms: 300
+                  state: finished
+                  checks: []
+                  bed: { state: clear_pending, rev: 42, changed_at: '2027-01-04T17:10:00Z', actor: staff@example.org, clear_seconds_left: 15, next_job_id: 5b0e9c3a-2d0b-4b55-9a0e-7b5a2f0c9e11 }
+                  slots: []
+                  errors: []
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409':
+          description: A guard refused the command. Nothing was sent.
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { type: stale_bed_rev, title: Conflict, status: 409, detail: The bed revision is 42. }
+
+  /v1/printers/{printer_id}/mode:
+    put:
+      operationId: setMode
+      tags: [printers]
+      summary: Set the mode of a printer
+      description: |
+        `observe` to `control` raises `check: start_up`. The end of `maintenance` sets the bed to `needs_clear`.
+        `409 print_from_screen_runs`: a print with no job runs, and the mode is `maintenance` (2.2).
+      parameters:
+        - $ref: '#/components/parameters/PrinterId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ModeChange' }
+            example: { mode: maintenance, actor: staff@example.org, note: Nozzle change }
+      responses:
+        '200':
+          description: The printer after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Printer' }
+              example:
+                id: p1s-1
+                name: P1S A
+                model: P1S
+                mode: maintenance
+                mode_actor: staff@example.org
+                mode_note: Nozzle change
+                mode_changed_at: '2027-01-04T17:20:00Z'
+                connection: live
+                report_age_ms: 300
+                state: idle
+                checks: []
+                bed: { state: clear, rev: 43, changed_at: '2027-01-04T17:10:15Z', actor: staff@example.org }
+                slots: []
+                errors: []
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /v1/printers/{printer_id}/stream-ticket:
+    post:
+      operationId: createStreamTicket
+      tags: [printers]
+      summary: Make a camera ticket for one printer
+      description: The ticket is valid for 60 s. The browser opens `url` (4.4).
+      parameters:
+        - $ref: '#/components/parameters/PrinterId'
+      responses:
+        '200':
+          description: The ticket.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/StreamTicket' }
+              example:
+                ticket: 3q2-8ZmV0b3JkZXJvZmxvbmdyYW5kb210ZXh0
+                kind: mjpeg
+                url: https://farm.example.org/stream/v1/p1s-1/mjpeg?ticket=3q2-8ZmV0b3JkZXJvZmxvbmdyYW5kb210ZXh0
+                expires_at: '2027-01-04T17:21:00Z'
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /v1/prints:
+    get:
+      operationId: listPrints
+      tags: [prints]
+      summary: Prints, also those with no job
+      description: The newest start is first.
+      parameters:
+        - name: printer_id
+          in: query
+          schema: { type: string }
+        - name: from
+          in: query
+          description: Only prints that started at or after this time.
+          schema: { type: string, format: date-time }
+        - name: to
+          in: query
+          description: Only prints that started before this time.
+          schema: { type: string, format: date-time }
+        - name: has_job
+          in: query
+          description: "`false`: only prints with no job. `true`: only prints with a job."
+          schema: { type: boolean }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+      responses:
+        '200':
+          description: The prints.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PrintList' }
+              example:
+                prints:
+                  - id: 2a7c9e10-4b3d-4f5a-8c6e-1d2f3a4b5c6d
+                    printer_id: p1s-3
+                    name: Bracket.3mf
+                    state: finished
+                    started_at: '2027-01-04T12:00:00Z'
+                    ended_at: '2027-01-04T13:10:00Z'
+                    end_uncertain: false
+                    ended_by: printer
+                    percent: 100
+                    slot_map: []
+                    use: []
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /v1/dispatch:
+    put:
+      operationId: setDispatch
+      tags: [dispatch]
+      summary: Stop or permit all automatic starts
+      description: After a change to `on`, OrionFarm replaces the start file (1.9).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DispatchChange' }
+            example: { on: false, actor: staff@example.org }
+      responses:
+        '200':
+          description: The switch after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dispatch' }
+              example: { on: false, reason: staff, actor: staff@example.org, changed_at: '2027-01-04T17:30:00Z' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  /v1/buttons:
+    get:
+      operationId: listButtons
+      tags: [buttons]
+      summary: All buttons
+      responses:
+        '200':
+          description: The buttons.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ButtonList' }
+              example:
+                buttons:
+                  - { id: b7k2q9, printer_id: p1s-1, created_at: '2027-01-02T10:00:00Z', last_contact_at: '2027-01-04T17:30:02Z' }
+                  - { id: m4x8d1, created_at: '2027-01-04T17:00:00Z' }
+        '401': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: createButton
+      tags: [buttons]
+      summary: Add a button
+      description: The reply has the token. OrionFarm stores only its hash, so the token is shown one time.
+      responses:
+        '200':
+          description: The new button and its token.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ButtonWithToken' }
+              example:
+                button: { id: m4x8d1, created_at: '2027-01-04T17:00:00Z' }
+                token: Zm9ydHktdGhyZWUtY2hhcmFjdGVycy1vZi1yYW5kb20tdGV4
+        '401': { $ref: '#/components/responses/Error' }
+
+  /v1/buttons/{button_id}:
+    put:
+      operationId: bindButton
+      tags: [buttons]
+      summary: Bind a button to a printer, or remove the bind
+      description: "`409 printer_has_button`: the printer has a different button."
+      parameters:
+        - $ref: '#/components/parameters/ButtonId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ButtonBind' }
+            examples:
+              bind:
+                value: { printer_id: p1s-1 }
+              remove:
+                value: {}
+      responses:
+        '200':
+          description: The button after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Button' }
+              example: { id: m4x8d1, printer_id: p1s-1, created_at: '2027-01-04T17:00:00Z' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteButton
+      tags: [buttons]
+      summary: Remove a button
+      description: Its token stops immediately.
+      parameters:
+        - $ref: '#/components/parameters/ButtonId'
+      responses:
+        '204':
+          description: The button is removed.
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /v1/buttons/{button_id}/token:
+    post:
+      operationId: createButtonToken
+      tags: [buttons]
+      summary: Make a new token for a button
+      description: The old token stops immediately.
+      parameters:
+        - $ref: '#/components/parameters/ButtonId'
+      responses:
+        '200':
+          description: The button and its new token.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ButtonWithToken' }
+              example:
+                button: { id: b7k2q9, printer_id: p1s-1, created_at: '2027-01-02T10:00:00Z' }
+                token: bmV3LXRva2VuLXdpdGgtZm9ydHktdGhyZWUtY2hhcmFjdGVy
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /v1/buttons/{button_id}/identify:
+    post:
+      operationId: identifyButton
+      tags: [buttons]
+      summary: Make a button flash for 10 s
+      parameters:
+        - $ref: '#/components/parameters/ButtonId'
+      responses:
+        '204':
+          description: The next states of the button have `identify = true` for 10 s.
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+
+components:
+  securitySchemes:
+    serviceToken:
+      type: http
+      scheme: bearer
+      description: The service token of Orion (1.3).
+
+  parameters:
+    PrinterId:
+      name: printer_id
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[a-z0-9-]{1,32}$' }
+      example: p1s-1
+    Slot:
+      name: slot
+      in: path
+      required: true
+      description: The slot number, `ams_id x 4 + tray_id`. The external spool is 254.
+      schema: { type: integer, minimum: 0 }
+      example: 1
+    ButtonId:
+      name: button_id
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[a-z0-9]{6}$' }
+      example: b7k2q9
+
+  responses:
+    Error:
+      description: An error. `type` is the code.
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { type: printer_not_found, title: Not Found, status: 404, detail: No printer has the id p1s-9. }
+
+  schemas:
+    Error:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { $ref: '#/components/schemas/ErrorCode' }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+
+    ErrorCode:
+      type: string
+      description: |
+        | Code | Status | Meaning |
+        |---|---|---|
+        | `invalid_request` | 400 | The body or a parameter is not correct, or a necessary field of the command type is absent. |
+        | `unauthorized` | 401 | The service token is absent or wrong. |
+        | `printer_not_found`, `slot_not_found`, `button_not_found`, `error_not_found` | 404 | |
+        | `mode_refuses` | 409 | The mode of the printer does not permit the command. |
+        | `not_live` | 409 | The connection is not `live`. |
+        | `no_open_print` | 409 | The printer has no open print. |
+        | `print_mismatch` | 409 | `print_id` is not the open print. |
+        | `action_not_permitted` | 409 | The action is not in the list of the error, or the error is cleared. |
+        | `action_in_progress` | 409 | A different action is in progress on this printer. |
+        | `stale_bed_rev` | 409 | `bed_rev` is not the current number, or the bed state does not permit the change. |
+        | `check_active` | 409 | The printer has a `check`, so the bed cannot become clear. |
+        | `no_check` | 409 | The printer does not have this `check`. |
+        | `answer_refused` | 409 | The answer is not in `answers` of the check now. |
+        | `print_from_screen_runs` | 409 | Leave of `maintenance` while a print with no job runs. |
+        | `printer_has_button` | 409 | The printer has a different button. |
+        | `no_camera` | 409 | The camera is off, for example for a P1S in `observe` mode. |
+      enum:
+        - invalid_request
+        - unauthorized
+        - printer_not_found
+        - slot_not_found
+        - button_not_found
+        - error_not_found
+        - mode_refuses
+        - not_live
+        - no_open_print
+        - print_mismatch
+        - action_not_permitted
+        - action_in_progress
+        - stale_bed_rev
+        - check_active
+        - no_check
+        - answer_refused
+        - print_from_screen_runs
+        - printer_has_button
+        - no_camera
+
+    Health:
+      type: object
+      required: [status, version]
+      properties:
+        status: { $ref: '#/components/schemas/HealthStatus' }
+        version: { type: string }
+        reason:
+          type: string
+          description: Only when failing. `postgres`, `lock` or `migration`.
+
+    HealthStatus:
+      type: string
+      enum: [ok, failing]
+
+    PrinterList:
+      type: object
+      required: [dispatch, printers]
+      properties:
+        dispatch: { $ref: '#/components/schemas/Dispatch' }
+        printers:
+          type: array
+          items: { $ref: '#/components/schemas/Printer' }
+
+    Printer:
+      type: object
+      required: [id, name, model, mode, mode_actor, mode_changed_at, connection, state, checks, bed, slots, errors]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        model:
+          type: string
+          description: The short model name, `P1S` or `H2S`. It is equal to `printer_model` of a job.
+        mode: { $ref: '#/components/schemas/PrinterMode' }
+        mode_actor: { type: string }
+        mode_note: { type: string }
+        mode_changed_at: { type: string, format: date-time }
+        connection: { $ref: '#/components/schemas/ConnectionState' }
+        not_live_ms:
+          type: integer
+          description: The time with no `live` connection. Absent while `live`. Orion shows "Offline" from 60000.
+        report_age_ms:
+          type: integer
+          description: The age of the last status report. Absent before the first report. Orion shows "Stale data" from 10000.
+        state: { $ref: '#/components/schemas/PrinterState' }
+        checks:
+          type: array
+          items: { $ref: '#/components/schemas/Check' }
+        bed: { $ref: '#/components/schemas/Bed' }
+        print:
+          $ref: '#/components/schemas/Print'
+          description: The open print.
+        last_print:
+          $ref: '#/components/schemas/Print'
+          description: The last print that ended.
+        attempt:
+          $ref: '#/components/schemas/Attempt'
+          description: The open attempt.
+        progress:
+          $ref: '#/components/schemas/Progress'
+          description: Live values of the open print, from the last report.
+        slots:
+          type: array
+          items: { $ref: '#/components/schemas/Slot' }
+        errors:
+          type: array
+          description: The errors that are not cleared.
+          items: { $ref: '#/components/schemas/PrinterError' }
+
+    PrinterMode:
+      type: string
+      enum: [observe, control, maintenance]
+
+    ConnectionState:
+      type: string
+      enum: [disconnected, connecting, syncing, live, quiet]
+
+    PrinterState:
+      type: string
+      enum: [unknown, idle, preparing, printing, paused, finished, failed]
+
+    Check:
+      type: object
+      required: [reason, raised_at, answers]
+      properties:
+        reason: { $ref: '#/components/schemas/CheckReason' }
+        raised_at: { type: string, format: date-time }
+        print_id: { type: string, format: uuid }
+        job_id: { type: string, format: uuid }
+        answers:
+          type: array
+          description: The answers that OrionFarm accepts now (watch rule). Orion shows the other answers as off.
+          items: { $ref: '#/components/schemas/CheckAnswer' }
+
+    CheckReason:
+      type: string
+      enum: [start_unknown, print_unknown, print_found, start_up]
+
+    CheckAnswer:
+      type: string
+      description: |
+        | Check | Answers |
+        |---|---|
+        | `start_unknown` | `did_not_start`, `printed`, `failed` |
+        | `print_unknown` | `printed`, `failed`, `stopped` |
+        | `print_found` | `stop` ("Stop it"), `keep` ("Let it print") |
+        | `start_up` | `checked` |
+      enum: [did_not_start, printed, failed, stopped, stop, keep, checked]
+
+    Bed:
+      type: object
+      required: [state, rev, changed_at, actor]
+      properties:
+        state: { $ref: '#/components/schemas/BedState' }
+        rev: { type: integer }
+        changed_at: { type: string, format: date-time }
+        actor:
+          type: string
+          description: Who made the last change. An email, `button:<id>` or `system`.
+        clear_seconds_left:
+          type: integer
+          description: Only in `clear_pending`.
+        next_job_id:
+          type: string
+          format: uuid
+          description: Only in `clear_pending`. The job that the queue pass proposes for this printer now.
+
+    BedState:
+      type: string
+      enum: [clear, occupied, needs_clear, clear_pending]
+
+    Print:
+      type: object
+      required: [id, printer_id, name, state, started_at, end_uncertain, percent, slot_map, use]
+      properties:
+        id: { type: string, format: uuid }
+        printer_id: { type: string }
+        job_id: { type: string, format: uuid }
+        task_id: { type: integer }
+        name:
+          type: string
+          description: The name of the job. For a print with no job, the name that the printer reports.
+        state: { $ref: '#/components/schemas/PrintState' }
+        started_at: { type: string, format: date-time }
+        ended_at: { type: string, format: date-time }
+        end_uncertain: { type: boolean }
+        ended_by: { $ref: '#/components/schemas/EndedBy' }
+        ended_actor:
+          type: string
+          description: Who sent the stop command or the answer.
+        error_code: { type: string }
+        percent:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: The last stored percent.
+        slot_map:
+          type: array
+          items: { $ref: '#/components/schemas/SlotMapEntry' }
+        use:
+          type: array
+          description: For an open print, the lines that 3.5 gives now. Empty for a print with no job.
+          items: { $ref: '#/components/schemas/UseLine' }
+
+    PrintState:
+      type: string
+      description: "`finished`, `failed` and `cancelled` are ends."
+      enum: [preparing, printing, paused, unknown, finished, failed, cancelled]
+
+    EndedBy:
+      type: string
+      description: "`printer`: the printer reported the end. `command`: a stop command of OrionFarm. `answer`: a staff answer to a check."
+      enum: [printer, command, answer]
+
+    SlotMapEntry:
+      type: object
+      required: [filament_index, slot, material_ref]
+      properties:
+        filament_index: { type: integer, minimum: 0 }
+        slot: { type: integer, minimum: 0 }
+        material_ref: { type: string }
+
+    UseLine:
+      type: object
+      required: [filament_index, material_ref, milligrams, source]
+      properties:
+        filament_index: { type: integer, minimum: 0 }
+        material_ref: { type: string }
+        milligrams: { type: integer, minimum: 0 }
+        source: { $ref: '#/components/schemas/UseSource' }
+
+    UseSource:
+      type: string
+      enum: [slicer, percent, time, manual]
+
+    Attempt:
+      type: object
+      required: [task_id, job_id, state, created_at]
+      properties:
+        task_id: { type: integer }
+        job_id: { type: string, format: uuid }
+        state: { $ref: '#/components/schemas/AttemptState' }
+        created_at: { type: string, format: date-time }
+        transfer_percent: { type: integer, minimum: 0, maximum: 100 }
+
+    AttemptState:
+      type: string
+      description: "`transferring` and `starting` are open. The others are ends."
+      enum: [transferring, starting, confirmed, transfer_failed, abandoned, refused, unknown]
+
+    Progress:
+      type: object
+      required: [percent]
+      properties:
+        percent: { type: integer, minimum: 0, maximum: 100 }
+        layer: { type: integer }
+        total_layers: { type: integer }
+        remaining_seconds: { type: integer }
+        stage:
+          type: string
+          description: The text of the printer stage, for example `Bed leveling`.
+
+    Slot:
+      type: object
+      required: [slot, ams_id, tray_id, state, setting_written]
+      properties:
+        slot: { type: integer, minimum: 0 }
+        ams_id: { type: integer }
+        tray_id: { type: integer }
+        state: { $ref: '#/components/schemas/SlotState' }
+        material_ref: { type: string }
+        setting_written: { type: boolean }
+        reported:
+          $ref: '#/components/schemas/SlotReport'
+          description: What the printer reports. Absent for an empty slot.
+
+    SlotState:
+      type: string
+      enum: [empty, loaded_unknown, assigned, mismatch]
+
+    SlotReport:
+      type: object
+      required: [type, color, filament_id]
+      properties:
+        type: { type: string }
+        color:
+          type: string
+          description: RRGGBBAA
+        filament_id: { type: string }
+        tag:
+          type: string
+          description: The RFID of the spool. Absent with no RFID.
+
+    SlotAssignment:
+      type: object
+      required: [actor, material_ref, setting]
+      properties:
+        actor: { type: string }
+        material_ref: { type: string }
+        setting: { $ref: '#/components/schemas/SlotSetting' }
+
+    SlotSetting:
+      type: object
+      description: The filament setting that OrionFarm writes to the printer. Orion makes it from the hosted filament preset (3.8).
+      required: [filament_id, type, color, nozzle_temp_min, nozzle_temp_max]
+      properties:
+        filament_id:
+          type: string
+          description: The `tray_info_idx`, for example `GFL99`.
+        type: { type: string }
+        color:
+          type: string
+          pattern: '^[0-9A-F]{8}$'
+          description: RRGGBBAA
+        nozzle_temp_min: { type: integer }
+        nozzle_temp_max: { type: integer }
+        setting_id: { type: string }
+
+    PrinterError:
+      type: object
+      required: [id, source, code, level, state, text, raised_at, actions]
+      properties:
+        id: { type: string, format: uuid }
+        source: { $ref: '#/components/schemas/ErrorSource' }
+        code:
+          type: string
+          description: Hex groups with `_`, for example `0700_8006`.
+        level: { $ref: '#/components/schemas/ErrorLevel' }
+        state: { $ref: '#/components/schemas/ErrorState' }
+        text: { type: string }
+        raised_at: { type: string, format: date-time }
+        print_id: { type: string, format: uuid }
+        actions:
+          type: array
+          description: The permitted actions. Empty means that Orion shows the code, the text and Stop.
+          items: { $ref: '#/components/schemas/ErrorAction' }
+
+    ErrorSource:
+      type: string
+      enum: [hms, print_error]
+
+    ErrorLevel:
+      type: string
+      description: "`stop`: no plate starts on the printer while the error is active."
+      enum: [stop, info]
+
+    ErrorState:
+      type: string
+      enum: [active, action_sent, cleared]
+
+    ErrorAction:
+      type: object
+      required: [id, label]
+      properties:
+        id:
+          type: string
+          description: |
+            OrionFarm makes the id from the catalog. Orion sends it back in a command.
+            `stop` is the only id that sends a stop command to the printer.
+
+            - `stop`: stop the print. The print ends as failed.
+            - `resume`: continue the print.
+            - `load_resume`: continue the print after a person loaded the material.
+            - `ignore_resume`: ignore the error and continue the print.
+            - `continue`: continue the material change.
+            - `retry`: do the material change again.
+            - `filament_extruded`: a person saw the material come out of the nozzle.
+            - `done`: a person completed the step that the printer asked for.
+            - `abort`: cancel the material change.
+            - `no_reminder`: do not show this error again while the printer is idle.
+            - `ok`: remove the error from the printer screen.
+          enum:
+            [stop, resume, load_resume, ignore_resume, continue, retry, filament_extruded, done, abort, no_reminder, ok]
+        label: { type: string }
+
+    Command:
+      type: object
+      required: [type, actor]
+      properties:
+        type: { $ref: '#/components/schemas/CommandType' }
+        actor: { type: string }
+        print_id: { type: string, format: uuid }
+        error_id: { type: string, format: uuid }
+        action:
+          type: string
+          description: The `id` of an `ErrorAction`.
+        bed_rev: { type: integer }
+        check: { $ref: '#/components/schemas/CheckReason' }
+        answer: { $ref: '#/components/schemas/CheckAnswer' }
+        use:
+          type: array
+          description: A correction of the printed grams. The use lines of these filaments get the source `manual`.
+          items: { $ref: '#/components/schemas/ManualUse' }
+
+    CommandType:
+      type: string
+      enum: [pause, resume, stop, error_action, clear_bed, cancel_clear, answer_check, refresh]
+
+    ManualUse:
+      type: object
+      required: [filament_index, milligrams]
+      properties:
+        filament_index: { type: integer, minimum: 0 }
+        milligrams: { type: integer, minimum: 0 }
+
+    CommandReply:
+      type: object
+      required: [result, printer]
+      properties:
+        result: { $ref: '#/components/schemas/CommandResult' }
+        detail:
+          type: string
+          description: The reason of the printer, for `failed`.
+        printer: { $ref: '#/components/schemas/Printer' }
+
+    CommandResult:
+      type: string
+      description: "`expired`: no reply of the printer in 15 s."
+      enum: [acknowledged, failed, expired]
+
+    ModeChange:
+      type: object
+      required: [mode, actor]
+      properties:
+        mode: { $ref: '#/components/schemas/PrinterMode' }
+        actor: { type: string }
+        note: { type: string }
+
+    Dispatch:
+      type: object
+      required: [on, reason, actor, changed_at]
+      properties:
+        on: { type: boolean }
+        reason: { $ref: '#/components/schemas/DispatchReason' }
+        actor:
+          type: string
+          description: An email, or `system` for the reason `restore`.
+        note:
+          type: string
+          description: For `restore`, the lost starts (1.9).
+        changed_at: { type: string, format: date-time }
+
+    DispatchReason:
+      type: string
+      description: "`staff`: a staff member set the switch. `restore`: the restore rule set it to off (1.9)."
+      enum: [staff, restore]
+
+    DispatchChange:
+      type: object
+      required: ['on', actor]
+      properties:
+        on: { type: boolean }
+        actor: { type: string }
+
+    StreamTicket:
+      type: object
+      required: [ticket, kind, url, expires_at]
+      properties:
+        ticket: { type: string }
+        kind: { $ref: '#/components/schemas/StreamKind' }
+        url:
+          type: string
+          description: The complete address on the public listener, with the ticket.
+        expires_at: { type: string, format: date-time }
+
+    StreamKind:
+      type: string
+      description: "`mjpeg`: an `<img>` (P1S). `ws`: MSE on a WebSocket (H2S)."
+      enum: [mjpeg, ws]
+
+    PrintList:
+      type: object
+      required: [prints]
+      properties:
+        prints:
+          type: array
+          items: { $ref: '#/components/schemas/Print' }
+
+    Button:
+      type: object
+      required: [id, created_at]
+      properties:
+        id: { type: string }
+        printer_id: { type: string }
+        created_at: { type: string, format: date-time }
+        last_contact_at: { type: string, format: date-time }
+
+    ButtonList:
+      type: object
+      required: [buttons]
+      properties:
+        buttons:
+          type: array
+          items: { $ref: '#/components/schemas/Button' }
+
+    ButtonWithToken:
+      type: object
+      required: [button, token]
+      properties:
+        button: { $ref: '#/components/schemas/Button' }
+        token:
+          type: string
+          description: 32 random bytes as base64url, 43 characters.
+
+    ButtonBind:
+      type: object
+      properties:
+        printer_id:
+          type: string
+          description: Absent removes the bind.

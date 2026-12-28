@@ -1,5 +1,4 @@
 import type { EnumValue } from '$lib/utils/enum';
-import { goto } from '$app/navigation';
 import { errorDescription } from '$lib/frontend/form-submit';
 import { modalManager } from '$lib/frontend/modal-manager.svelte';
 import {
@@ -14,6 +13,7 @@ import { toast } from 'svelte-sonner';
 import CustomerEditModal from './CustomerEditModal.svelte';
 import DiscountCodeModal from './DiscountCodeModal.svelte';
 import PaymentModal from './PaymentModal.svelte';
+import { orcaSlicerUrl } from './orca-slicer';
 import { QuantityEditor } from './quantity-editor.svelte';
 import {
   cancelRequest,
@@ -24,9 +24,12 @@ import {
   STATUS,
   unmarkPickedUp,
 } from './request-actions';
+import { RequestPlates } from './request-plates.svelte';
+import { showRequestInUrl } from './request-url';
 
 export const REQUEST_DETAIL_TABS = {
   DETAILS: 'details',
+  PLATES: 'plates',
   FILES: 'files',
   COMMENTS: 'comments',
 } as const;
@@ -37,9 +40,10 @@ export const BILLING_TYPE = { QUOTE: 'Quote', PAYMENT: 'Payment' } as const;
 const SQUARE_INVOICE_URL = 'https://app.squareup.com/dashboard/invoices/';
 
 export class RequestDetail {
-  activeTab = $state<RequestDetailTab>(REQUEST_DETAIL_TABS.DETAILS);
+  private selectedTab = $state<RequestDetailTab>();
   updatingStatus = $state(false);
   readonly quantities = new QuantityEditor();
+  readonly plates = new RequestPlates(() => this.requestId);
 
   readonly query = $derived(getPrintRequestById(this.requestId));
   readonly comments = $derived(getPrintRequestComments(this.requestId));
@@ -51,6 +55,15 @@ export class RequestDetail {
   constructor(getRequestId: () => string, onClose: () => void) {
     this.getRequestId = getRequestId;
     this.onClose = onClose;
+  }
+
+  get activeTab() {
+    if (this.selectedTab) return this.selectedTab;
+    return this.plates.exist ? REQUEST_DETAIL_TABS.PLATES : REQUEST_DETAIL_TABS.DETAILS;
+  }
+
+  set activeTab(tab: RequestDetailTab) {
+    this.selectedTab = tab;
   }
 
   get requestId() {
@@ -71,8 +84,7 @@ export class RequestDetail {
   }
 
   get slicerUrl() {
-    const url = this.downloadUrl;
-    return url && `orcaslicer://open?file=${encodeURIComponent(url)}`;
+    return this.downloadUrl && orcaSlicerUrl(this.downloadUrl);
   }
 
   get fuckmeshUrl() {
@@ -106,9 +118,35 @@ export class RequestDetail {
     );
   }
 
+  /** The form of the payment is only for a request with no plates. */
+  get canTypePayment() {
+    return !this.plates.exist && (this.canEditPayment || this.canCreatePayment);
+  }
+
   get canCreatePayment() {
     const request = this.request;
     return !!request && !request.payment && request.status !== STATUS.CANCELED;
+  }
+
+  /** Orion makes the price of the plates, so staff only send it. */
+  get canSendBill() {
+    const request = this.request;
+    return (
+      this.plates.exist &&
+      !!this.plates.data?.feeEditable &&
+      !!request &&
+      !isClosed(request) &&
+      request.payment?.status !== PAYMENT_STATUS.CANCELED
+    );
+  }
+
+  get canHoldForPayment() {
+    return this.canSendBill && this.billingType === BILLING_TYPE.PAYMENT;
+  }
+
+  /** Each plate is done, and staff did not look at the parts. */
+  get needsCheck() {
+    return this.request?.status === STATUS.PRINTING && this.plates.allDone;
   }
 
   get canCancel() {
@@ -154,16 +192,29 @@ export class RequestDetail {
   get hasFooterActions() {
     return (
       this.canCancel ||
-      this.canEditPayment ||
-      this.canCreatePayment ||
+      this.canSendBill ||
+      this.canTypePayment ||
       this.readyForPickup ||
       this.pickedUp
     );
   }
 
   close() {
-    goto('?', { replaceState: true, noScroll: true, keepFocus: true });
+    showRequestInUrl(null);
     this.onClose();
+  }
+
+  /** Closes the dialog for a link to a different page. */
+  leave() {
+    this.onClose();
+  }
+
+  async markReady() {
+    if (this.request) await changeStatus(this.request, STATUS.DONE);
+  }
+
+  async sendBill() {
+    if (this.request) await this.plates.sendBill(this.billingType, this.request.email);
   }
 
   async markPickedUp() {

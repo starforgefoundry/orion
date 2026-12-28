@@ -17,9 +17,11 @@
     openRequest: (id: string) => void;
     board: Snippet;
     list: Snippet;
+    /** Shown after the view switch. */
+    actions?: Snippet;
   };
 
-  let { title, formHref, openRequest, board, list }: Props = $props();
+  let { title, formHref, openRequest, board, list, actions: extraActions }: Props = $props();
 
   let selectedMode: ViewMode = $state(VIEW_MODES.BOARD);
 
@@ -45,6 +47,7 @@
         <ListIcon />
       </ToggleGroup.Item>
     </ToggleGroup.Root>
+    {@render extraActions?.()}
   {/snippet}
 </PageHeader>
 

@@ -4,7 +4,7 @@
 
   interface Props {
     title: string;
-    description: string;
+    description?: string;
     formId?: string;
     actions?: Snippet;
     children: Snippet;
@@ -17,7 +17,7 @@
   <header class="flex items-start justify-between gap-4 border-b p-4 sm:px-6">
     <div class="min-w-0">
       <h2 class="text-base font-semibold">{title}</h2>
-      <p class="mt-1 text-sm text-muted-foreground">{description}</p>
+      {#if description}<p class="mt-1 text-sm text-muted-foreground">{description}</p>{/if}
     </div>
     {@render actions?.()}
   </header>

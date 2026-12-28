@@ -19,3 +19,14 @@ export function printRequestStatusUrl(printRequestId: string) {
 export function printQueueUrl(printRequestId: string) {
   return `${env.FRONTEND_URL}/staff/print_requests/queue?id=${printRequestId}`;
 }
+
+export const FARM_PATH = '/staff/farm';
+export const DEVICE_SIGN_IN_PATH = '/staff/device';
+
+export function farmUrl() {
+  return `${env.FRONTEND_URL}${FARM_PATH}`;
+}
+
+export function deviceSignInUrl() {
+  return `${env.FRONTEND_URL}${DEVICE_SIGN_IN_PATH}`;
+}

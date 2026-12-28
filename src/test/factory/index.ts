@@ -1,5 +1,6 @@
 import * as carBay from './car-bay';
 import * as classes from './class';
+import * as farmView from './farm-view';
 import * as hours from './hours';
 import * as inventory from './inventory';
 import * as member from './member';
@@ -16,6 +17,7 @@ export { newId } from './id';
 export const factory = {
   ...carBay,
   ...classes,
+  ...farmView,
   ...hours,
   ...inventory,
   ...member,

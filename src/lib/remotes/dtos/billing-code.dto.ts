@@ -10,7 +10,6 @@ export type CreateBillingCodeDto = v.InferInput<typeof createBillingCodeDto>;
 
 export const updateBillingCodeDto = v.object({
   id: v.string(),
-  code: v.optional(v.string()),
   description: v.optional(v.string()),
   archived: v.optional(v.boolean()),
 });

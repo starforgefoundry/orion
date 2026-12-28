@@ -12,6 +12,7 @@ vi.mock('$lib/server/utils/payment', { spy: true });
 vi.mock('$lib/server/utils/email', { spy: true });
 import { PrintPaymentError, PrintPaymentService } from './print-payment.service';
 
+const QUOTE_VERSION = 1;
 const REQUEST_ID = 'request-1';
 const PAYMENT_ID = 'payment-1';
 const STATUS_URL = `https://orion.example.com/print_request/status/${REQUEST_ID}`;
@@ -71,6 +72,8 @@ describe(PrintPaymentService.name, () => {
     mocks.memberRepository.hasMembership.mockResolvedValue(false);
     vi.mocked(sendTemplate).mockResolvedValue(undefined as never);
     mocks.squareRepository.cancelInvoice.mockResolvedValue(undefined as never);
+    mocks.paymentRepository.startInvoiceReplacement.mockResolvedValue(undefined);
+    mocks.paymentRepository.clearInvoice.mockResolvedValue(undefined);
     mocks.paymentRepository.save.mockImplementation(async (data, id) =>
       factory.savedPayment(data, {
         id: id ?? PAYMENT_ID,
@@ -276,6 +279,7 @@ describe(PrintPaymentService.name, () => {
       const approved = await sut.respondToQuote({
         id: REQUEST_ID,
         approve: true,
+        quoteVersion: QUOTE_VERSION,
         sourceId: 'cnon:ok',
       });
 
@@ -301,9 +305,9 @@ describe(PrintPaymentService.name, () => {
     });
 
     it('refuses to approve a quote without a card', async () => {
-      await expect(sut.respondToQuote({ id: REQUEST_ID, approve: true })).rejects.toThrow(
-        'Pay for this quote',
-      );
+      await expect(
+        sut.respondToQuote({ id: REQUEST_ID, approve: true, quoteVersion: QUOTE_VERSION }),
+      ).rejects.toThrow('Pay for this quote');
       expect(chargePayment).not.toHaveBeenCalled();
       expect(mocks.paymentRepository.reopenQuote).toHaveBeenCalledWith(PAYMENT_ID);
     });
@@ -319,9 +323,9 @@ describe(PrintPaymentService.name, () => {
         payment({ status: PAYMENT_STATUS.PENDING, organizationId: null }),
       );
 
-      await expect(sut.respondToQuote({ id: REQUEST_ID, approve: true })).rejects.toThrow(
-        'Pay for this quote',
-      );
+      await expect(
+        sut.respondToQuote({ id: REQUEST_ID, approve: true, quoteVersion: QUOTE_VERSION }),
+      ).rejects.toThrow('Pay for this quote');
       expect(mocks.paymentRepository.reopenQuote).toHaveBeenCalledWith(PAYMENT_ID);
     });
 
@@ -329,7 +333,12 @@ describe(PrintPaymentService.name, () => {
       vi.mocked(chargePayment).mockRejectedValue(new Error('declined'));
 
       await expect(
-        sut.respondToQuote({ id: REQUEST_ID, approve: true, sourceId: 'cnon:bad' }),
+        sut.respondToQuote({
+          id: REQUEST_ID,
+          approve: true,
+          quoteVersion: QUOTE_VERSION,
+          sourceId: 'cnon:bad',
+        }),
       ).rejects.toThrow('declined');
       expect(mocks.paymentRepository.reopenQuote).toHaveBeenCalledWith(PAYMENT_ID);
       expect(mocks.discordRepository.notify).not.toHaveBeenCalled();
@@ -343,14 +352,18 @@ describe(PrintPaymentService.name, () => {
         }),
       );
 
-      const approved = await sut.respondToQuote({ id: REQUEST_ID, approve: true });
+      const approved = await sut.respondToQuote({
+        id: REQUEST_ID,
+        approve: true,
+        quoteVersion: QUOTE_VERSION,
+      });
 
       expect(approved?.status).toBe(PAYMENT_STATUS.PENDING);
       expect(chargePayment).not.toHaveBeenCalled();
     });
 
     it('cancels the request and its quote when the customer declines', async () => {
-      await sut.respondToQuote({ id: REQUEST_ID, approve: false });
+      await sut.respondToQuote({ id: REQUEST_ID, approve: false, quoteVersion: QUOTE_VERSION });
 
       expect(mocks.paymentRepository.declineQuote).toHaveBeenCalledWith(PAYMENT_ID);
       expect(mocks.printRequestRepository.update).toHaveBeenCalledWith(REQUEST_ID, {
@@ -363,9 +376,9 @@ describe(PrintPaymentService.name, () => {
     it('does not cancel a quote that was approved while declining', async () => {
       mocks.paymentRepository.declineQuote.mockResolvedValue(undefined as never);
 
-      await expect(sut.respondToQuote({ id: REQUEST_ID, approve: false })).rejects.toThrow(
-        'already been answered',
-      );
+      await expect(
+        sut.respondToQuote({ id: REQUEST_ID, approve: false, quoteVersion: QUOTE_VERSION }),
+      ).rejects.toThrow('already been answered');
       expect(mocks.printRequestRepository.update).not.toHaveBeenCalled();
     });
 
@@ -374,9 +387,9 @@ describe(PrintPaymentService.name, () => {
         printRequest({ isQuote: true, payment: payment() }),
       );
 
-      await expect(sut.respondToQuote({ id: REQUEST_ID, approve: true })).rejects.toThrow(
-        PrintPaymentError,
-      );
+      await expect(
+        sut.respondToQuote({ id: REQUEST_ID, approve: true, quoteVersion: QUOTE_VERSION }),
+      ).rejects.toThrow(PrintPaymentError);
     });
   });
 
@@ -384,7 +397,11 @@ describe(PrintPaymentService.name, () => {
     it('charges the card for an unpaid bill', async () => {
       mocks.printRequestRepository.getById.mockResolvedValue(printRequest({ payment: payment() }));
 
-      await sut.payPrintRequest({ id: REQUEST_ID, sourceId: 'cnon:ok' });
+      await sut.payPrintRequest({
+        id: REQUEST_ID,
+        quoteVersion: QUOTE_VERSION,
+        sourceId: 'cnon:ok',
+      });
 
       expect(chargePayment).toHaveBeenCalledWith(
         sut,
@@ -401,9 +418,9 @@ describe(PrintPaymentService.name, () => {
     ])('refuses to charge %s', async (_, existing) => {
       mocks.printRequestRepository.getById.mockResolvedValue(printRequest({ payment: existing }));
 
-      await expect(sut.payPrintRequest({ id: REQUEST_ID, sourceId: 'cnon:ok' })).rejects.toThrow(
-        PrintPaymentError,
-      );
+      await expect(
+        sut.payPrintRequest({ id: REQUEST_ID, quoteVersion: QUOTE_VERSION, sourceId: 'cnon:ok' }),
+      ).rejects.toThrow(PrintPaymentError);
       expect(chargePayment).not.toHaveBeenCalled();
     });
   });

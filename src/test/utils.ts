@@ -1,3 +1,4 @@
+import type { Database, Transaction } from '$lib/server/db';
 import { BaseRepository } from '$lib/server/repositories/base.repository';
 import type { HoursRepository } from '$lib/server/repositories/hours.repository';
 import type { SettingsMap, SettingsRepository } from '$lib/server/repositories/settings.repository';
@@ -62,13 +63,36 @@ export function stubNoHolidays(hoursRepository: Mocked<HoursRepository>) {
   hoursRepository.getExceptionsFrom.mockResolvedValue([]);
 }
 
+/** Print requests have no plates, and materials go to Bambuddy, unless a test says otherwise. */
+export function stubNoFarm(mocks: ServiceMocks) {
+  mocks.transactionRepository.run.mockImplementation((work) => work({} as Transaction));
+  mocks.printPlateRepository.getByRequests.mockResolvedValue([]);
+  mocks.farmJobRepository.getByIds.mockResolvedValue([]);
+  mocks.printRequestRepository.lock.mockResolvedValue(undefined as never);
+  mocks.printRequestRepository.getIdByPayment.mockResolvedValue(undefined as never);
+}
+
 export function newTestService<T extends BaseService>(
   Service: new (repositories: Partial<ServiceRepositories>) => T,
 ) {
   const mocks = newServiceMocks();
   stubNoHolidays(mocks.hoursRepository);
+  stubNoFarm(mocks);
   const sut = new Service(mocks as unknown as ServiceRepositories);
   return { sut, mocks };
+}
+
+/** The real repositories on a test database. Calls to other services need a mock in `overrides`. */
+export function databaseRepositories(
+  db: Database,
+  overrides: Partial<ServiceMocks> = {},
+): ServiceRepositories {
+  const entries = Object.entries(REPOSITORIES).map(([key, Repository]) => [
+    key,
+    overrides[key as keyof ServiceMocks] ??
+      new (Repository as new (db: Database) => BaseRepository)(db),
+  ]);
+  return Object.fromEntries(entries) as ServiceRepositories;
 }
 
 export function stubSettings(

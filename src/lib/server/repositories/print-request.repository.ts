@@ -1,16 +1,14 @@
 import { schema, type PrintRequest } from '$lib/server/db/schema';
 import { paginate, type PageRequest } from '$lib/server/db/pagination';
 import { BaseRepository } from '$lib/server/repositories/base.repository';
-import { PRINT_REQUEST_STATUS } from '$lib/utils/print-request';
-import { and, count, desc, eq, ilike, inArray, lte, or } from 'drizzle-orm';
+import { isGroupCode } from '$lib/server/repositories/billing-code.repository';
+import { CLOSED_STATUSES, PRINT_REQUEST_STATUS } from '$lib/utils/print-request';
+import { and, count, desc, eq, ilike, inArray, lte, not, or } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { DateTime } from 'luxon';
 
-const FINISHED_STATUSES = [
-  PRINT_REQUEST_STATUS.DONE,
-  PRINT_REQUEST_STATUS.PICKED_UP,
-  PRINT_REQUEST_STATUS.CANCELED,
-];
+const FINISHED_STATUSES = [PRINT_REQUEST_STATUS.DONE, ...CLOSED_STATUSES];
+const BOARD_CLOSED_LIMIT = 100;
 
 const fileMaterial = alias(schema.printMaterial, 'file_material');
 
@@ -43,14 +41,23 @@ export class PrintRequestRepository extends BaseRepository {
     return printRequest;
   }
 
+  /** Every request that is not closed, and the newest closed ones. */
   async getAll() {
+    const isClosed = inArray(schema.printRequest.status, CLOSED_STATUSES);
+    const newestClosed = this.db
+      .select({ id: schema.printRequest.id })
+      .from(schema.printRequest)
+      .where(isClosed)
+      .orderBy(desc(schema.printRequest.submissionDate))
+      .limit(BOARD_CLOSED_LIMIT);
+
     const results = await this.db
       .select()
       .from(schema.printRequest)
       .innerJoin(schema.printMaterial, eq(schema.printRequest.material, schema.printMaterial.id))
       .leftJoin(schema.payment, eq(schema.printRequest.paymentId, schema.payment.id))
-      .orderBy(desc(schema.printRequest.submissionDate))
-      .limit(100);
+      .where(or(not(isClosed), inArray(schema.printRequest.id, newestClosed)))
+      .orderBy(desc(schema.printRequest.submissionDate));
 
     return results.map(({ print_request, print_material, payment }) => ({
       ...print_request,
@@ -96,6 +103,34 @@ export class PrintRequestRepository extends BaseRepository {
     };
   }
 
+  /** The newest requests that are not closed, for the send dialog. */
+  async getOpen(query: string, limit: number) {
+    const rows = await this.db
+      .select()
+      .from(schema.printRequest)
+      .leftJoin(schema.payment, eq(schema.printRequest.paymentId, schema.payment.id))
+      .leftJoin(schema.billingCode, isGroupCode(schema.printRequest.billingCode))
+      .leftJoin(schema.organization, eq(schema.billingCode.organizationId, schema.organization.id))
+      .where(
+        and(
+          not(inArray(schema.printRequest.status, CLOSED_STATUSES)),
+          query.trim() === ''
+            ? undefined
+            : or(
+                ilike(schema.printRequest.projectName, `%${query.trim()}%`),
+                ilike(schema.printRequest.customerName, `%${query.trim()}%`),
+              ),
+        ),
+      )
+      .orderBy(desc(schema.printRequest.submissionDate))
+      .limit(limit);
+    return rows.map(({ print_request, payment, organization }) => ({
+      ...print_request,
+      payment,
+      organization,
+    }));
+  }
+
   async getIdsFinishedBefore(cutoff: DateTime) {
     const requests = await this.db
       .select({ id: schema.printRequest.id })
@@ -120,7 +155,7 @@ export class PrintRequestRepository extends BaseRepository {
         eq(schema.printRequest.id, schema.printRequestFile.printRequestId),
       )
       .leftJoin(fileMaterial, eq(schema.printRequestFile.materialId, fileMaterial.id))
-      .leftJoin(schema.billingCode, eq(schema.printRequest.billingCode, schema.billingCode.code))
+      .leftJoin(schema.billingCode, isGroupCode(schema.printRequest.billingCode))
       .leftJoin(schema.organization, eq(schema.billingCode.organizationId, schema.organization.id))
       .where(eq(schema.printRequest.id, id));
 
@@ -136,6 +171,32 @@ export class PrintRequestRepository extends BaseRepository {
         row.print_request_file ? [{ ...row.print_request_file, material: row.file_material }] : [],
       ),
     };
+  }
+
+  /**
+   * Every change of a request, its plates or its payment takes this lock first. It also locks the
+   * payment, so a card charge does not start before a new price is stored.
+   */
+  async lock(id: string) {
+    const [request] = await this.db
+      .select()
+      .from(schema.printRequest)
+      .where(eq(schema.printRequest.id, id))
+      .for('update');
+    if (!request?.paymentId) return;
+    await this.db
+      .select({ id: schema.payment.id })
+      .from(schema.payment)
+      .where(eq(schema.payment.id, request.paymentId))
+      .for('update');
+  }
+
+  async getIdByPayment(paymentId: string) {
+    const [request] = await this.db
+      .select({ id: schema.printRequest.id })
+      .from(schema.printRequest)
+      .where(eq(schema.printRequest.paymentId, paymentId));
+    return request?.id;
   }
 
   async update(id: string, updates: Partial<PrintRequest>) {

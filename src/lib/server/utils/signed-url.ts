@@ -2,6 +2,8 @@ import { env } from '$env/dynamic/private';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 const SIGNED_URL_TTL_SECONDS = 12 * 60 * 60;
+// Pages that ask again get the same link for some time, so the browser keeps its pictures.
+const EXPIRY_STEP_SECONDS = 60 * 60;
 
 function signature(path: string, expires: number) {
   if (!env.FILE_SIGNING_SECRET) throw new Error('FILE_SIGNING_SECRET is not set');
@@ -12,7 +14,8 @@ function signature(path: string, expires: number) {
 
 /** Signs an already URL-encoded path so clients without a session, like OrcaSlicer, can fetch it. */
 export function signUrl(path: string) {
-  const expires = Math.floor(Date.now() / 1000) + SIGNED_URL_TTL_SECONDS;
+  const latest = Date.now() / 1000 + SIGNED_URL_TTL_SECONDS;
+  const expires = Math.floor(latest / EXPIRY_STEP_SECONDS) * EXPIRY_STEP_SECONDS;
   const query = new URLSearchParams({
     expires: String(expires),
     signature: signature(path, expires),

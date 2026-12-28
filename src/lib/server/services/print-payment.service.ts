@@ -5,18 +5,25 @@ import type {
   RespondToQuoteDto,
   UpdatePrintRequestDiscountDto,
 } from '$lib/remotes/dtos/print-request.dto';
+import type { AdditionalFeeDto, HoldForPaymentDto } from '$lib/remotes/dtos/print-farm.dto';
 import { NotFoundError } from '$lib/errors';
 import type { Payment } from '$lib/server/db/schema';
 import { DISCORD_COLOR } from '$lib/server/repositories/discord.repository';
-import { PaymentError } from '$lib/server/repositories/payment.repository';
-import { BaseService } from '$lib/server/services/base.service';
+import { isEditable, PaymentError } from '$lib/server/repositories/payment.repository';
+import { BaseService, type ServiceRepositories } from '$lib/server/services/base.service';
 import { runInBackground } from '$lib/server/utils/background';
-import { SENDERS } from '$lib/server/utils/email-templates/senders';
-import { sendTemplate } from '$lib/server/utils/email';
-import { printQueueUrl, printRequestStatusUrl } from '$lib/server/utils/payment-links';
-import { chargePayment } from '$lib/server/utils/payment';
+import { printQueueUrl } from '$lib/server/utils/payment-links';
+import { replaceInvoice, requireVersion } from '$lib/server/utils/payment';
+import { emailPrintBill } from '$lib/server/utils/print-bill-email';
 import {
-  centsToDollars,
+  cancelRequestJobs,
+  changeRequest,
+  chargePrintRequest,
+  createPlateBill,
+  printBillTerms,
+  replaceRequestInvoice,
+} from '$lib/server/utils/print-plates';
+import {
   formatCents,
   isPayableOnline,
   PAYMENT_STATUS,
@@ -31,17 +38,21 @@ import { DateTime } from 'luxon';
 
 const ACTIVE_STATUSES = new Set<PaymentStatus>([PAYMENT_STATUS.QUOTE, PAYMENT_STATUS.PENDING]);
 const QUOTE_ANSWERED = 'This quote has already been answered';
+const CUSTOMER = 'customer';
+
+type PrintRequestDetail = NonNullable<
+  Awaited<ReturnType<ServiceRepositories['printRequestRepository']['getById']>>
+>;
 
 export class PrintPaymentError extends PaymentError {}
 
 function requireEditable(existing: Payment | null) {
-  if (existing?.status === PAYMENT_STATUS.PAID) {
-    throw new PrintPaymentError('Payment has already been paid');
-  }
-  if (existing && !ACTIVE_STATUSES.has(existing.status)) {
-    throw new PrintPaymentError('This payment can no longer be changed');
-  }
-  return existing;
+  if (!existing || isEditable(existing)) return existing;
+  throw new PrintPaymentError(
+    existing.status === PAYMENT_STATUS.PAID
+      ? 'Payment has already been paid'
+      : 'This payment can no longer be changed',
+  );
 }
 
 /** A quote stays a quote until the customer answers it. */
@@ -70,14 +81,19 @@ export class PrintPaymentService extends BaseService {
   async upsertPayment(dto: CreatePaymentDto) {
     const request = await this.printRequestRepository.getById(dto.requestId);
     if (!request) throw new NotFoundError('Print request not found');
+    if ((await this.printPlateRepository.getByRequests([request.id])).length > 0) {
+      throw new PrintPaymentError('Orion calculates the price from the plates');
+    }
 
-    return await this.savePayment(request, dto.materialCost, dto.buildPlates);
+    const saved = await this.savePayment(request, dto.materialCost, dto.buildPlates);
+    await emailPrintBill(this, request, saved);
+    return saved;
   }
 
   private async savePayment(request: PrintRequestDto, materialCost: number, buildPlates: number) {
     const existing = requireEditable(request.payment);
     const { bill, organization } = await this.priceRequest(request, materialCost, buildPlates);
-    await this.cancelLegacyInvoice(existing);
+    await replaceInvoice(this, existing);
 
     const payment = await this.paymentRepository.save(
       {
@@ -94,66 +110,70 @@ export class PrintPaymentService extends BaseService {
       materialCost,
       buildplateCount: buildPlates,
     });
-
-    await this.emailBill(request, payment, organization !== undefined);
     return payment;
   }
 
   private async priceRequest(request: PrintRequestDto, materialCost: number, buildPlates: number) {
-    const [pricing, isMember, organization] = await Promise.all([
-      this.settingsRepository.getSetting('printPricing'),
-      this.memberRepository.hasMembership(request.email, DateTime.now()),
-      this.organizationFor(request.billingCode),
-    ]);
+    const organization = await this.organizationFor(request.billingCode);
+    const { pricing, ...terms } = await printBillTerms(this, {
+      ...request,
+      organizationId: organization?.id ?? null,
+    });
     const bill = printBill(
       {
+        ...terms,
         materialType: materialTypesUsed(request.material, request.files),
         materialCost,
         buildPlates,
-        isMember,
-        billedToOrganization: organization !== undefined,
       },
       pricing,
     );
     return { bill, organization };
   }
 
-  /** Bills from before Orion billing were sent as Square invoices, which must not stay payable. */
-  private async cancelLegacyInvoice(existing: Payment | null) {
-    if (existing?.squareInvoiceId) {
-      await this.squareRepository.cancelInvoice(existing.squareInvoiceId);
+  /** Makes the first quote or bill from the plates. Later changes only write a new price. */
+  async sendBill(requestId: string) {
+    await replaceRequestInvoice(this, requestId);
+    const request = await this.inTransaction(async (repositories) => {
+      await changeRequest(repositories, requestId, () => createPlateBill(repositories, requestId));
+      return await repositories.printRequestRepository.getById(requestId);
+    });
+
+    if (request?.payment) await emailPrintBill(this, request, request.payment);
+    return request?.payment ?? null;
+  }
+
+  async setAdditionalFee({ requestId, cents }: AdditionalFeeDto) {
+    await this.changeRequest(requestId, async (repositories, request) => {
+      requireEditable(request.payment);
+      await repositories.printRequestRepository.update(requestId, { additionalFee: cents });
+    });
+
+    // A typed bill has no plates to calculate it from, so it is saved again with the new fee.
+    const updated = await this.printRequestRepository.getById(requestId);
+    const hasPlates = (await this.printPlateRepository.getByRequests([requestId])).length > 0;
+    if (updated?.payment && !hasPlates) {
+      await this.savePayment(updated, updated.materialCost ?? 0, updated.buildplateCount ?? 1);
     }
   }
 
-  /** Organizations are billed for their balance, so only individuals get a payment email. */
-  private async emailBill(
-    request: PrintRequestDto,
-    payment: Payment,
-    billedToOrganization: boolean,
+  async setHoldForPayment({ requestId, on }: HoldForPaymentDto) {
+    await this.changeRequest(requestId, async (repositories) => {
+      await repositories.printRequestRepository.update(requestId, { holdForPayment: on });
+    });
+  }
+
+  private async changeRequest(
+    id: string,
+    change: (repositories: ServiceRepositories, request: PrintRequestDetail) => Promise<void>,
   ) {
-    if (payment.status === PAYMENT_STATUS.QUOTE) {
-      await this.sendQuoteEmail(request, payment.total);
-    } else if (payment.status === PAYMENT_STATUS.PENDING && !billedToOrganization) {
-      await this.sendPaymentEmail(request, payment.total);
-    }
-  }
-
-  private async sendQuoteEmail(request: PrintRequestDto, total: number) {
-    await sendTemplate(this, request.email, SENDERS.print, 'print_quote', {
-      customerName: request.customerName,
-      projectName: request.projectName,
-      quotePrice: centsToDollars(total),
-      quoteURL: printRequestStatusUrl(request.id),
-    });
-  }
-
-  private async sendPaymentEmail(request: PrintRequestDto, total: number) {
-    await sendTemplate(this, request.email, SENDERS.print, 'print_payment', {
-      customerName: request.customerName,
-      projectName: request.projectName,
-      total: centsToDollars(total),
-      paymentURL: printRequestStatusUrl(request.id),
-    });
+    await this.inTransaction((repositories) =>
+      changeRequest(repositories, id, async () => {
+        const request = await repositories.printRequestRepository.getById(id);
+        if (!request) throw new NotFoundError('Print request not found');
+        await change(repositories, request);
+      }),
+    );
   }
 
   /** Changing the group code moves who pays, so any unpaid bill is rebuilt and resent. */
@@ -166,12 +186,20 @@ export class PrintPaymentService extends BaseService {
       throw new NotFoundError('Group code not found');
     }
 
-    await this.printRequestRepository.update(id, { billingCode: newCode || null });
+    await this.changeRequest(id, async (repositories) => {
+      await repositories.printRequestRepository.update(id, { billingCode: newCode || null });
+    });
 
-    if (request.payment && ACTIVE_STATUSES.has(request.payment.status)) {
+    const hasPlates = (await this.printPlateRepository.getByRequests([id])).length > 0;
+    if (!hasPlates && request.payment && ACTIVE_STATUSES.has(request.payment.status)) {
       const updated = await this.printRequestRepository.getById(id);
       if (updated) {
-        await this.savePayment(updated, request.materialCost ?? 0, request.buildplateCount ?? 1);
+        const saved = await this.savePayment(
+          updated,
+          request.materialCost ?? 0,
+          request.buildplateCount ?? 1,
+        );
+        await emailPrintBill(this, updated, saved);
       }
     }
 
@@ -191,17 +219,23 @@ export class PrintPaymentService extends BaseService {
     const { request, payment } = await this.requireQuote(dto.id);
 
     if (!dto.approve) {
-      const declined = await this.paymentRepository.declineQuote(payment.id);
-      if (!declined) throw new PrintPaymentError(QUOTE_ANSWERED);
-      await this.cancelLegacyInvoice(payment);
-      await this.printRequestRepository.update(request.id, {
-        status: PRINT_REQUEST_STATUS.CANCELED,
-        completionDate: DateTime.now(),
+      await this.changeRequest(request.id, async (repositories) => {
+        const declined = await repositories.paymentRepository.declineQuote(payment.id);
+        if (!declined) throw new PrintPaymentError(QUOTE_ANSWERED);
+        await repositories.printRequestRepository.update(request.id, {
+          status: PRINT_REQUEST_STATUS.CANCELED,
+          completionDate: DateTime.now(),
+        });
+        await cancelRequestJobs(repositories, request.id, CUSTOMER);
       });
+      if (payment.squareInvoiceId) {
+        await this.squareRepository.cancelInvoice(payment.squareInvoiceId);
+      }
       return null;
     }
 
-    const approved = await this.approveQuote(payment, dto.sourceId);
+    requireVersion(payment, dto.quoteVersion);
+    const approved = await this.approveQuote(request.id, payment, dto.sourceId);
 
     runInBackground(
       this.sendQuoteApprovedNotification(request, payment.total),
@@ -212,14 +246,19 @@ export class PrintPaymentService extends BaseService {
   }
 
   /** Staff can change who pays while the customer is answering, so the saved row decides. */
-  private async approveQuote(quote: Payment, sourceId: string | undefined) {
-    const approved = await this.paymentRepository.approveQuote(quote);
-    if (!approved) throw new PrintPaymentError(QUOTE_ANSWERED);
+  private async approveQuote(requestId: string, quote: Payment, sourceId: string | undefined) {
+    const approved = await this.inTransaction((repositories) =>
+      changeRequest(repositories, requestId, async () => {
+        const answered = await repositories.paymentRepository.approveQuote(quote);
+        if (!answered) throw new PrintPaymentError(QUOTE_ANSWERED);
+        return answered;
+      }),
+    );
     if (!quoteRequiresCard(approved)) return approved;
 
     try {
       if (!sourceId) throw new PrintPaymentError('Pay for this quote to approve it');
-      return await chargePayment(this, approved, sourceId);
+      return await chargePrintRequest(this, requestId, approved, sourceId);
     } catch (error) {
       await this.paymentRepository.reopenQuote(approved.id);
       throw error;
@@ -251,11 +290,12 @@ export class PrintPaymentService extends BaseService {
     if (!payment || payment.status !== PAYMENT_STATUS.PENDING) {
       throw new PrintPaymentError('This print request has nothing to pay');
     }
+    requireVersion(payment, dto.quoteVersion);
     if (!isPayableOnline(payment)) {
       throw new PrintPaymentError('This print request cannot be paid here');
     }
 
-    return await chargePayment(this, payment, dto.sourceId);
+    return await chargePrintRequest(this, request.id, payment, dto.sourceId);
   }
 }
 
