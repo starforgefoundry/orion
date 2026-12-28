@@ -2,10 +2,14 @@ import { env } from '$env/dynamic/private';
 import type { PayPaymentDto } from '$lib/remotes/dtos/payment.dto';
 import type { Payment } from '$lib/server/db/schema';
 import { PaymentStateError } from '$lib/server/repositories/payment.repository';
-import { chargePayment } from '$lib/server/utils/payment';
+import { chargePayment, endCharge } from '$lib/server/utils/payment';
+import { forEachSettled } from '$lib/server/utils/background';
 import { BaseService } from '$lib/server/services/base.service';
 import { squareWebSdkUrl } from '$lib/server/utils/square';
 import { isPayableOnline, PAYMENT_TYPE, type PaymentType } from '$lib/utils/billing';
+import { DateTime, Duration } from 'luxon';
+
+const CHARGE_TIME_LIMIT = Duration.fromObject({ minutes: 2 });
 
 const PAYMENT_TITLES: Record<PaymentType, string> = {
   [PAYMENT_TYPE.PRINT_REQUEST]: '3D Print Request',
@@ -57,6 +61,15 @@ export class PaymentService extends BaseService {
     }
 
     return toCheckout(await chargePayment(this, payment, dto.sourceId));
+  }
+
+  /** A charge stops halfway when Orion restarts or when Square does not answer. */
+  async endStoppedCharges(now: DateTime = DateTime.now()) {
+    await forEachSettled(
+      await this.paymentRepository.getStoppedCharges(now.minus(CHARGE_TIME_LIMIT)),
+      (payment) => endCharge(this, payment),
+      (payment) => `finish the charge of payment ${payment.id}`,
+    );
   }
 }
 

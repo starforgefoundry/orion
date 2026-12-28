@@ -72,6 +72,7 @@ describe('initialStatus', () => {
 describe('amountPaid', () => {
   it('counts only money the customer still has paid', () => {
     expect(amountPaid({ status: PAYMENT_STATUS.PAID, total: 500 })).toBe(500);
+    expect(amountPaid({ status: PAYMENT_STATUS.PROCESSING, total: 500 })).toBe(500);
     expect(amountPaid({ status: PAYMENT_STATUS.REFUNDED, total: 500 })).toBe(0);
     expect(amountPaid({ status: PAYMENT_STATUS.CANCELED, total: 500 })).toBe(0);
     expect(amountPaid(null)).toBe(0);

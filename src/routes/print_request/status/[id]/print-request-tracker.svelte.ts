@@ -27,7 +27,7 @@ export class PrintRequestTracker {
   }
 
   async approveAndPay(sourceId: string) {
-    await respondToPrintRequestQuote({ id: this.id, approve: true, sourceId });
+    await this.send(() => respondToPrintRequestQuote({ id: this.id, approve: true, sourceId }));
     toast.success('Quote approved and paid. Thank you!');
   }
 
@@ -48,8 +48,18 @@ export class PrintRequestTracker {
   }
 
   async pay(sourceId: string) {
-    await payPrintRequest({ id: this.id, sourceId });
+    await this.send(() => payPrintRequest({ id: this.id, sourceId }));
     toast.success('Payment received. Thank you!');
+  }
+
+  /** A charge with no answer yet is an error, and the page then shows that it is in process. */
+  private async send<T>(answer: () => Promise<T>) {
+    try {
+      return await answer();
+    } catch (error) {
+      await this.query.refresh();
+      throw error;
+    }
   }
 
   private async respond(approve: boolean, messages: { success: string; error: string }) {

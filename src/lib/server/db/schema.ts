@@ -200,6 +200,9 @@ export const payment = pgTable(
     squareOrderId: text('square_order_id'),
     squarePaymentId: text('square_payment_id'),
     squareInvoiceId: text('square_invoice_id'),
+    // Set before the call to Square, so a charge that stopped halfway can be found and finished.
+    chargeKey: text('charge_key'),
+    chargeStartedAt: luxonTimestamp('charge_started_at'),
   },
   (table) => [
     index('square_invoice_idx').on(table.squareInvoiceId),

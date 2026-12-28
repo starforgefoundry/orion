@@ -11,7 +11,12 @@ const SQUARE_WEBHOOK_PATH = '/api/square/webhook';
 
 export const SQUARE_CURRENCY = 'USD';
 
-export const SQUARE_PAYMENT_STATUS = { APPROVED: 'APPROVED', COMPLETED: 'COMPLETED' } as const;
+export const SQUARE_PAYMENT_STATUS = {
+  APPROVED: 'APPROVED',
+  COMPLETED: 'COMPLETED',
+  CANCELED: 'CANCELED',
+  FAILED: 'FAILED',
+} as const;
 
 export function squareApiUrl() {
   return env.SQUARE_URL || SQUARE_PRODUCTION_API_URL;

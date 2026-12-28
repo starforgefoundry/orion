@@ -8,7 +8,7 @@ import {
   type PaymentStatus,
   type PaymentType,
 } from '$lib/utils/billing';
-import { and, eq, inArray, type InferInsertModel } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lt, type InferInsertModel } from 'drizzle-orm';
 import { DateTime } from 'luxon';
 
 export type PaymentCustomer = { name: string; email: string };
@@ -120,6 +120,51 @@ export class PaymentRepository extends BaseRepository {
       status: PAYMENT_STATUS.PAID,
       paymentDate: DateTime.now(),
     });
+  }
+
+  /** Each try has its own key, because Square refuses a key that comes again with a new card. */
+  async startCharge(payment: Payment) {
+    const started = await this.transition(payment.id, PAYMENT_STATUS.PENDING, {
+      status: PAYMENT_STATUS.PROCESSING,
+      chargeKey: crypto.randomUUID(),
+      chargeStartedAt: DateTime.now(),
+    });
+    if (!started) throw new PaymentStateError('This payment is not waiting to be paid');
+    return started;
+  }
+
+  /** Changes nothing when the charge ended, or got its Square payment ID, after the caller's read. */
+  async updateCharge(
+    { id, chargeKey, squarePaymentId }: Pick<Payment, 'id' | 'chargeKey' | 'squarePaymentId'>,
+    updates: Partial<InferInsertModel<typeof schema.payment>>,
+  ) {
+    const [payment] = await this.db
+      .update(schema.payment)
+      .set(updates)
+      .where(
+        and(
+          eq(schema.payment.id, id),
+          eq(schema.payment.status, PAYMENT_STATUS.PROCESSING),
+          eq(schema.payment.chargeKey, chargeKey!),
+          squarePaymentId === null
+            ? isNull(schema.payment.squarePaymentId)
+            : eq(schema.payment.squarePaymentId, squarePaymentId),
+        ),
+      )
+      .returning();
+    return payment;
+  }
+
+  async getStoppedCharges(startedBefore: DateTime) {
+    return await this.db
+      .select()
+      .from(schema.payment)
+      .where(
+        and(
+          eq(schema.payment.status, PAYMENT_STATUS.PROCESSING),
+          lt(schema.payment.chargeStartedAt, startedBefore),
+        ),
+      );
   }
 
   /** Square invoices only exist on payments made before Orion billing. */
