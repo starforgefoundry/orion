@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Health of OrionFarm
-         * @description `503` when OrionFarm cannot write to Postgres or does not hold its lock. No plate starts then.
+         * @description `503` when OrionFarm cannot write to Postgres, does not hold its lock, or has a data volume that is almost full. No plate starts then.
          *     Orion shows "farm offline" when the call fails or gives `503` (4.5).
          */
         get: operations["getHealth"];
@@ -318,7 +318,7 @@ export interface components {
         Health: {
             status: components["schemas"]["HealthStatus"];
             version: string;
-            /** @description Only when failing. `postgres`, `lock` or `migration`. */
+            /** @description Only when failing. `postgres`, `lock`, `migration` or `volume`. */
             reason?: string;
         };
         /** @enum {string} */
