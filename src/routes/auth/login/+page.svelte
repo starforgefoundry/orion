@@ -1,6 +1,6 @@
 <script lang="ts">
   import * as Card from '$lib/components/ui/card';
-  import logo from '$lib/assets/logo.png';
+  import logo from '$lib/assets/orion-logo.svg';
   import SignInWithGoogle from '$lib/frontend/components/SignInWithGoogle.svelte';
 </script>
 

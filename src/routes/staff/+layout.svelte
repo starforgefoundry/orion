@@ -1,5 +1,5 @@
 <script lang="ts">
-  import logo from '$lib/assets/logo.png';
+  import logo from '$lib/assets/orion-logo.svg';
   import * as Sidebar from '$lib/components/ui/sidebar';
   import { SIDEBAR_COOKIE_NAME } from '$lib/components/ui/sidebar/constants';
   import StaffSidebar from './StaffSidebar.svelte';

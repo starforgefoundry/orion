@@ -2,7 +2,7 @@
   import { page } from '$app/state';
   import { Button } from '$lib/components/ui/button';
   import * as Card from '$lib/components/ui/card';
-  import logo from '$lib/assets/logo.png';
+  import logo from '$lib/assets/orion-logo.svg';
 
   const error = page.url.searchParams.get('error');
 

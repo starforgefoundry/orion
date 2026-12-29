@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Toaster } from '$lib/components/ui/sonner';
   import * as Tooltip from '$lib/components/ui/tooltip';
-  import favicon from '$lib/assets/logo.png';
+  import favicon from '$lib/assets/orion-logo.svg';
   import ModalHost from '$lib/frontend/components/ModalHost.svelte';
   import { ModeWatcher } from 'mode-watcher';
   import '../app.css';
