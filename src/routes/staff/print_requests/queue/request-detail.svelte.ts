@@ -2,12 +2,14 @@ import type { EnumValue } from '$lib/utils/enum';
 import { goto } from '$app/navigation';
 import { errorDescription } from '$lib/frontend/form-submit';
 import { modalManager } from '$lib/frontend/modal-manager.svelte';
+import { cancelAutoplateJob, getAutoplateJob } from '$lib/remotes/endpoints/autoplate.remote';
 import {
   getPrintRequestById,
   getPrintRequestComments,
   getPrintRequestDownloadUrl,
   updatePrintRequestDiscount,
 } from '$lib/remotes/endpoints/print-request.remote';
+import { AUTOPLATE_STATUS } from '$lib/utils/autoplate';
 import { canReleasePayment, PAYMENT_STATUS } from '$lib/utils/billing';
 import { fuckmeshUrl, opensInFuckmesh } from '$lib/utils/fuckmesh';
 import { toast } from 'svelte-sonner';
@@ -15,6 +17,7 @@ import CustomerEditModal from './CustomerEditModal.svelte';
 import DiscountCodeModal from './DiscountCodeModal.svelte';
 import PaymentModal from './PaymentModal.svelte';
 import { QuantityEditor } from './quantity-editor.svelte';
+import { orcaSlicerUrl } from './utils';
 import {
   cancelRequest,
   changeStatus,
@@ -26,7 +29,7 @@ import {
 } from './request-actions';
 
 export const REQUEST_DETAIL_TABS = {
-  DETAILS: 'details',
+  AUTOPLATE: 'autoplate',
   FILES: 'files',
   COMMENTS: 'comments',
 } as const;
@@ -37,14 +40,16 @@ export const BILLING_TYPE = { QUOTE: 'Quote', PAYMENT: 'Payment' } as const;
 const SQUARE_INVOICE_URL = 'https://app.squareup.com/dashboard/invoices/';
 
 export class RequestDetail {
-  activeTab = $state<RequestDetailTab>(REQUEST_DETAIL_TABS.DETAILS);
   updatingStatus = $state(false);
+  cancelingAutoplate = $state(false);
   readonly quantities = new QuantityEditor();
 
   readonly query = $derived(getPrintRequestById(this.requestId));
+  readonly autoplate = $derived(getAutoplateJob(this.requestId));
   readonly comments = $derived(getPrintRequestComments(this.requestId));
   readonly downloadPath = $derived(getPrintRequestDownloadUrl(this.requestId));
 
+  private selectedTab = $state<RequestDetailTab>();
   private getRequestId: () => string;
   private onClose: () => void;
 
@@ -61,6 +66,26 @@ export class RequestDetail {
     return this.query.current;
   }
 
+  get hasAutoplate() {
+    return this.autoplate.current !== null;
+  }
+
+  get defaultTab(): RequestDetailTab {
+    return this.hasAutoplate ? REQUEST_DETAIL_TABS.AUTOPLATE : REQUEST_DETAIL_TABS.FILES;
+  }
+
+  get activeTab() {
+    return this.selectedTab ?? this.defaultTab;
+  }
+
+  set activeTab(tab: RequestDetailTab) {
+    this.selectedTab = tab;
+  }
+
+  get partCount() {
+    return this.request?.files.reduce((total, { quantity }) => total + quantity, 0) ?? 0;
+  }
+
   get commentCount() {
     return this.comments.current?.length ?? 0;
   }
@@ -72,13 +97,17 @@ export class RequestDetail {
 
   get slicerUrl() {
     const url = this.downloadUrl;
-    return url && `orcaslicer://open?file=${encodeURIComponent(url)}`;
+    return url && orcaSlicerUrl(url);
   }
 
   get fuckmeshUrl() {
     const url = this.downloadUrl;
     const hasModels = this.request?.files.some((file) => opensInFuckmesh(file.fileName));
     return url && hasModels ? fuckmeshUrl(url) : undefined;
+  }
+
+  get autoplateWorking() {
+    return this.autoplate.current?.status === AUTOPLATE_STATUS.WORKING;
   }
 
   get statusPageUrl() {
@@ -189,6 +218,17 @@ export class RequestDetail {
     await sendPickupEmail(this.requestId);
   }
 
+  async cancelAutoplate() {
+    this.cancelingAutoplate = true;
+    try {
+      await cancelAutoplateJob(this.requestId);
+    } catch (error) {
+      toast.error('Failed to cancel Autoplate', { description: errorDescription(error) });
+    } finally {
+      this.cancelingAutoplate = false;
+    }
+  }
+
   editQuantities() {
     if (this.request) this.quantities.start(this.request.files);
   }
@@ -249,3 +289,4 @@ export class RequestDetail {
 }
 
 export type PrintRequestDetail = NonNullable<RequestDetail['request']>;
+export type AutoplateResult = NonNullable<RequestDetail['autoplate']['current']>;

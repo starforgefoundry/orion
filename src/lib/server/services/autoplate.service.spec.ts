@@ -1,0 +1,252 @@
+import type { Job } from '$lib/server/autoplate/client';
+import type { AutoplateJob } from '$lib/server/db/schema';
+import { AutoplateService } from '$lib/server/services/autoplate.service';
+import { AUTOPLATE_STAGE, AUTOPLATE_STATUS } from '$lib/utils/autoplate';
+import { factory } from '$test/factory';
+import { newTestService, stubSettings, type ServiceMocks } from '$test/utils';
+import { HttpError } from '@oazapfts/runtime';
+import { DateTime } from 'luxon';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const AUTOPLATE = { serverUrl: 'https://autoplate.test', apiKey: 'key', notifyAfter: true };
+const WEBHOOK_URL = 'https://discord.test/webhook';
+const RED = factory.printMaterial({ colorName: 'Red', colorHex: '#FF0000' });
+const WHITE = factory.printMaterial({ colorName: 'White', colorHex: '#FFFFFF' });
+
+function remoteJob(overrides: Partial<Job> = {}): Job {
+  return {
+    id: 'job-1',
+    name: 'Lid / box',
+    state: 'finished',
+    sender: { kind: 'key', name: 'Orion' },
+    costUsd: 0,
+    seconds: 1,
+    createdAt: '',
+    startedAt: null,
+    finishedAt: null,
+    notes: '',
+    files: [],
+    filaments: [{ id: RED.id, type: RED.materialType, color: 'Red', hex: '#FF0000' }],
+    result: {
+      status: 'check',
+      summary: 'Look at the lid',
+      flags: [
+        { code: 'lid', text: 'the lid' },
+        { code: 'color', text: 'The color is not in stock' },
+      ],
+      parts: [],
+      projects: [
+        {
+          printer: 'P1S',
+          url: '/api/jobs/job-1/projects/P1S-2.3mf',
+          plates: [
+            {
+              number: 1,
+              filament: RED.id,
+              picture: '/api/jobs/job-1/plates/P1S-1.png',
+              model: '',
+              parts: [
+                { id: '1', file: 'lid.stl', copies: 2 },
+                { id: '2', file: 'box.stl', copies: 1 },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    ...overrides,
+  };
+}
+
+describe(AutoplateService.name, () => {
+  let sut: AutoplateService;
+  let mocks: ServiceMocks;
+
+  function stubWorking(overrides: Partial<AutoplateJob> = {}) {
+    const job = factory.autoplateJob({ jobId: 'job-1', ...overrides });
+    mocks.autoplateJobRepository.getWorking.mockResolvedValue([job]);
+    return job;
+  }
+
+  beforeEach(() => {
+    ({ sut, mocks } = newTestService(AutoplateService));
+    mocks.autoplateJobRepository.updateWorking.mockResolvedValue(true);
+    stubSettings(mocks.settingsRepository, {
+      autoplate: AUTOPLATE,
+      printRequest: { discordWebhookUrl: WEBHOOK_URL } as never,
+    });
+  });
+
+  describe('advanceJobs', () => {
+    it('uploads the files and submits the order with each material', async () => {
+      const files = [
+        { ...factory.printRequestFile({ quantity: 2 }), material: null },
+        { ...factory.printRequestFile(), material: WHITE },
+      ];
+      const request = factory.printRequestDetail({
+        customerName: 'Ada',
+        specialRequests: 'Strong',
+        material: RED,
+        files,
+      });
+      stubWorking({ printRequestId: request.id, jobId: null });
+      mocks.printRequestRepository.getById.mockResolvedValue(request);
+      mocks.printMaterialsRepository.getAvailable.mockResolvedValue([WHITE]);
+      mocks.autoplateRepository.uploadFile
+        .mockResolvedValueOnce({ id: 'upload-1', name: '', bytes: 1 })
+        .mockResolvedValueOnce({ id: 'upload-2', name: '', bytes: 1 });
+      mocks.autoplateRepository.submitJob.mockResolvedValue(remoteJob({ state: 'queued' }));
+
+      await sut.advanceJobs();
+
+      expect(mocks.autoplateRepository.submitJob).toHaveBeenCalledWith(
+        AUTOPLATE,
+        expect.objectContaining({
+          notes: 'Strong',
+          redact: ['Ada'],
+          files: [
+            { id: 'upload-1', quantity: 2, filament: RED.id },
+            { id: 'upload-2', quantity: 1, filament: WHITE.id },
+          ],
+          filaments: [
+            expect.objectContaining({ id: WHITE.id }),
+            expect.objectContaining({ id: RED.id, hex: '#FF0000' }),
+          ],
+        }),
+      );
+      expect(mocks.autoplateJobRepository.updateWorking).toHaveBeenCalledWith(request.id, {
+        jobId: 'job-1',
+        stage: AUTOPLATE_STAGE.QUEUED,
+      });
+    });
+
+    it('saves the result and then tells staff on Discord', async () => {
+      const { printRequestId } = stubWorking({ notifyStaff: true });
+      mocks.autoplateRepository.getJob.mockResolvedValue(remoteJob());
+      mocks.autoplateRepository.downloadFile.mockImplementation(async (_config, _path, key) => key);
+      mocks.printRequestRepository.getById.mockResolvedValue(factory.printRequestDetail());
+      mocks.discordRepository.notify.mockResolvedValue(undefined);
+
+      await sut.advanceJobs();
+
+      const summary = 'Look at the lid\nThe color is not in stock';
+      const folder = `print_requests/${printRequestId}/autoplate`;
+      expect(mocks.autoplateJobRepository.updateWorking).toHaveBeenCalledWith(printRequestId, {
+        status: AUTOPLATE_STATUS.CHECK,
+        summary,
+        projects: [
+          {
+            name: 'P1S-2',
+            fileKey: `${folder}/Lid _ box P1S-2.3mf`,
+            plates: [
+              {
+                number: 1,
+                pictureKey: `${folder}/P1S-1.png`,
+                filament: 'PLA Basic · Red',
+                colorHex: '#FF0000',
+                partCount: 3,
+              },
+            ],
+          },
+        ],
+      });
+      await vi.waitFor(() =>
+        expect(mocks.discordRepository.notify).toHaveBeenCalledWith(WEBHOOK_URL, {
+          content: expect.any(String),
+          embeds: [
+            expect.objectContaining({
+              fields: expect.arrayContaining([
+                { name: 'Autoplate', value: `Check\n${summary}`, inline: false },
+              ]),
+            }),
+          ],
+        }),
+      );
+    });
+
+    it('saves the stage one time while Autoplate works', async () => {
+      const job = stubWorking({ stage: AUTOPLATE_STAGE.QUEUED });
+      mocks.autoplateRepository.getJob.mockResolvedValue(
+        remoteJob({ state: 'working', result: null }),
+      );
+
+      await sut.advanceJobs();
+      stubWorking({ ...job, stage: AUTOPLATE_STAGE.PLATING });
+      await sut.advanceJobs();
+
+      expect(mocks.autoplateJobRepository.updateWorking).toHaveBeenCalledExactlyOnceWith(
+        job.printRequestId,
+        { stage: AUTOPLATE_STAGE.PLATING },
+      );
+    });
+
+    it('tries again after a server error, until the time limit', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const job = stubWorking();
+      mocks.autoplateRepository.getJob.mockRejectedValue(new HttpError(503, {}, new Headers()));
+
+      await sut.advanceJobs();
+      expect(mocks.autoplateJobRepository.updateWorking).not.toHaveBeenCalled();
+
+      await sut.advanceJobs(DateTime.now().plus({ hours: 1 }));
+      expect(mocks.autoplateJobRepository.updateWorking).toHaveBeenCalledWith(
+        job.printRequestId,
+        expect.objectContaining({ status: AUTOPLATE_STATUS.FAILED }),
+      );
+    });
+
+    it.each([
+      {
+        name: 'a rejected order',
+        answer: () =>
+          Promise.reject(new HttpError(422, { detail: 'The file is empty' }, new Headers())),
+        summary: 'The file is empty',
+      },
+      {
+        name: 'a stopped job',
+        answer: () => Promise.resolve(remoteJob({ state: 'stopped', result: null })),
+        summary: 'The job was stopped in Autoplate.',
+      },
+    ])('fails at once after $name', async ({ answer, summary }) => {
+      const job = stubWorking();
+      mocks.autoplateRepository.getJob.mockImplementation(answer);
+
+      await sut.advanceJobs();
+
+      expect(mocks.autoplateJobRepository.updateWorking).toHaveBeenCalledWith(job.printRequestId, {
+        status: AUTOPLATE_STATUS.FAILED,
+        summary,
+        projects: [],
+      });
+    });
+  });
+
+  describe('cancel', () => {
+    it('stops the job in Autoplate and sends the message that waited for it', async () => {
+      const job = factory.autoplateJob({ jobId: 'job-1', notifyStaff: true });
+      mocks.autoplateJobRepository.getForRequest.mockResolvedValue(job);
+      mocks.autoplateRepository.stopJob.mockResolvedValue(undefined);
+      mocks.printRequestRepository.getById.mockResolvedValue(factory.printRequestDetail());
+      mocks.discordRepository.notify.mockResolvedValue(undefined);
+
+      await sut.cancel(job.printRequestId);
+
+      expect(mocks.autoplateRepository.stopJob).toHaveBeenCalledWith(AUTOPLATE, 'job-1');
+      await vi.waitFor(() => expect(mocks.discordRepository.notify).toHaveBeenCalledOnce());
+    });
+
+    it('stops a job that Autoplate accepts after the cancel', async () => {
+      const request = factory.printRequestDetail();
+      stubWorking({ printRequestId: request.id, jobId: null });
+      mocks.printRequestRepository.getById.mockResolvedValue(request);
+      mocks.printMaterialsRepository.getAvailable.mockResolvedValue([]);
+      mocks.autoplateRepository.submitJob.mockResolvedValue(remoteJob());
+      mocks.autoplateRepository.stopJob.mockResolvedValue(undefined);
+      mocks.autoplateJobRepository.updateWorking.mockResolvedValue(false);
+
+      await sut.advanceJobs();
+
+      expect(mocks.autoplateRepository.stopJob).toHaveBeenCalledWith(AUTOPLATE, 'job-1');
+    });
+  });
+});

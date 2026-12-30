@@ -1,5 +1,6 @@
 import { command, form, query } from '$app/server';
 import {
+  autoplateSettings,
   bambuddySettings,
   carBayAvailabilityDto,
   carBayPolicyDto,
@@ -55,6 +56,19 @@ export const bambuddySettingsForm = form(
     await getBambuddyStatus().refresh();
 
     return response;
+  }),
+);
+
+export const getAutoplateSettings = query(staffOnly(() => settingsService.getAutoplateSettings()));
+
+export const getAutoplateStatus = query(staffOnly(() => settingsService.getAutoplateStatus()));
+
+export const autoplateSettingsForm = form(
+  autoplateSettings,
+  staffOnly(async (dto) => {
+    await settingsService.setAutoplateSettings(dto);
+    await getAutoplateSettings().refresh();
+    await getAutoplateStatus().refresh();
   }),
 );
 

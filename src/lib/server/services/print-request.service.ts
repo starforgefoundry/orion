@@ -7,12 +7,13 @@ import type {
 } from '$lib/remotes/dtos/print-request.dto';
 import type { PrintRequest } from '$lib/server/db/schema';
 import { NotFoundError, UserError } from '$lib/errors';
-import { DISCORD_COLOR } from '$lib/server/repositories/discord.repository';
+import { isAutoplateConfigured } from '$lib/server/repositories/autoplate.repository';
 import { BaseService } from '$lib/server/services/base.service';
 import { runInBackground } from '$lib/server/utils/background';
 import { SENDERS } from '$lib/server/utils/email-templates/senders';
 import { sendTemplate } from '$lib/server/utils/email';
-import { printQueueUrl, printRequestStatusUrl } from '$lib/server/utils/payment-links';
+import { printRequestStatusUrl } from '$lib/server/utils/payment-links';
+import { notifyStaffOfPrintRequest } from '$lib/server/utils/print-request-notification';
 import { readyPaymentNote, releasePayment } from '$lib/server/utils/work-order';
 import { quoteRequiresCard } from '$lib/utils/billing';
 import { materialLabel } from '$lib/utils/print-materials';
@@ -25,8 +26,9 @@ export class PrintSubmissionError extends UserError {}
 
 export class PrintRequestService extends BaseService {
   async submitPrintRequest(dto: SubmitPrintRequestDto) {
-    const [settings, closure] = await Promise.all([
+    const [settings, autoplate, closure] = await Promise.all([
       this.settingsRepository.getSetting('printRequest'),
+      this.settingsRepository.getSetting('autoplate'),
       this.hoursRepository.getAreaClosure(HOURS_AREA.PRINT_REQUESTS, spaceDate(DateTime.now())),
     ]);
     if (closure) throw new PrintSubmissionError(closureMessage(closure));
@@ -37,7 +39,15 @@ export class PrintRequestService extends BaseService {
     const printRequest = await this.printRequestRepository.submit(dto);
     await this.printFilesRepository.uploadFiles(printRequest.id, dto.files);
 
-    runInBackground(this.sendDiscordNotification(printRequest.id), 'send print request discord');
+    const usesAutoplate = isAutoplateConfigured(autoplate);
+    const notifyStaff = usesAutoplate && autoplate.notifyAfter;
+    if (usesAutoplate) await this.autoplateJobRepository.start(printRequest.id, { notifyStaff });
+    if (!notifyStaff) {
+      runInBackground(
+        notifyStaffOfPrintRequest(this, printRequest.id),
+        'send print request discord',
+      );
+    }
     runInBackground(this.sendSubmittedEmail(printRequest.id), 'send print request submitted email');
 
     return { printRequestId: printRequest.id };
@@ -170,50 +180,6 @@ export class PrintRequestService extends BaseService {
         quoteRequiresCard: quoteRequiresCard(payment),
       },
     };
-  }
-
-  private async sendDiscordNotification(printRequestId: string) {
-    const request = await this.printRequestRepository.getById(printRequestId);
-    if (!request) {
-      throw new Error('Print request not found');
-    }
-
-    const embed = {
-      title: '🖨️ New Print Request Submitted',
-      color: DISCORD_COLOR.BLURPLE,
-      fields: [
-        {
-          name: 'Project Name',
-          value: request.projectName,
-          inline: true,
-        },
-        {
-          name: 'Customer',
-          value: request.customerName,
-          inline: true,
-        },
-        {
-          name: 'Email',
-          value: request.email,
-          inline: false,
-        },
-      ],
-      timestamp: new Date().toISOString(),
-    };
-
-    if (request.specialRequests) {
-      embed.fields.push({
-        name: 'Special Requests',
-        value: request.specialRequests,
-        inline: false,
-      });
-    }
-
-    const { discordWebhookUrl } = await this.settingsRepository.getSetting('printRequest');
-    await this.discordRepository.notify(discordWebhookUrl, {
-      content: `A new print request has been submitted! [View in Print Queue](${printQueueUrl(printRequestId)})`,
-      embeds: [embed],
-    });
   }
 }
 

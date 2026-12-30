@@ -1,4 +1,5 @@
 import { goto } from '$app/navigation';
+import { getAutoplateJob } from '$lib/remotes/endpoints/autoplate.remote';
 import {
   getPrintRequestById,
   getPrintRequestDownloadUrl,
@@ -7,9 +8,14 @@ import { PAYMENT_STATUS, type PaymentStatus } from '$lib/utils/billing';
 import { PRINT_REQUEST_STATUS, type PrintRequestStatus } from '$lib/utils/print-request';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cancelRequest, changeStatus } from './request-actions';
-import { BILLING_TYPE, RequestDetail } from './request-detail.svelte';
+import { BILLING_TYPE, REQUEST_DETAIL_TABS, RequestDetail } from './request-detail.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+
+vi.mock('$lib/remotes/endpoints/autoplate.remote', () => ({
+  getAutoplateJob: vi.fn(),
+  cancelAutoplateJob: vi.fn(),
+}));
 
 vi.mock('$lib/remotes/endpoints/print-request.remote', () => ({
   getPrintRequestById: vi.fn(),
@@ -57,6 +63,17 @@ function detailFor({
 }
 
 describe(RequestDetail.name, () => {
+  it.each([
+    { name: 'Autoplate while the job loads', job: undefined, tab: REQUEST_DETAIL_TABS.AUTOPLATE },
+    { name: 'the files when there is no job', job: null, tab: REQUEST_DETAIL_TABS.FILES },
+  ])('opens on $name', ({ job, tab }) => {
+    vi.mocked(getAutoplateJob).mockReturnValue({ current: job } as ReturnType<
+      typeof getAutoplateJob
+    >);
+
+    expect(detailFor({}).detail.activeTab).toBe(tab);
+  });
+
   it('offers a new payment until one exists', () => {
     const { detail } = detailFor({});
 

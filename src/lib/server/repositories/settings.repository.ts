@@ -8,6 +8,7 @@ import {
 } from '$lib/utils/car-bay';
 import { DEFAULT_PRINT_PRICING, type PrintPricing } from '$lib/utils/print-pricing';
 import type {
+  autoplateSettings,
   bambuddySettings,
   carBayAvailabilityDto,
   classSettingsDto,
@@ -30,6 +31,7 @@ export type SettingsMap = {
   printPricing: PrintPricing;
   classSettings: v.InferOutput<typeof classSettingsDto>;
   bambuddy: v.InferOutput<typeof bambuddySettings>;
+  autoplate: v.InferOutput<typeof autoplateSettings>;
   carBayRates: CarBayRates;
   carBayPolicy: CarBayPolicy;
   carBayAvailability: v.InferOutput<typeof carBayAvailabilityDto>;
@@ -61,6 +63,11 @@ const defaults: SettingsMap = {
   bambuddy: {
     serverUrl: '',
     apiKey: '',
+  },
+  autoplate: {
+    serverUrl: '',
+    apiKey: '',
+    notifyAfter: false,
   },
   carBayRates: DEFAULT_CAR_BAY_RATES,
   carBayPolicy: DEFAULT_CAR_BAY_POLICY,

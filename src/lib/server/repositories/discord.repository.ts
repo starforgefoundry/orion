@@ -5,6 +5,9 @@ export const DISCORD_COLOR = {
   BLURPLE: 0x5865f2,
 } as const;
 
+/** Discord rejects the whole message when a field value is longer. */
+export const MAX_DISCORD_FIELD_LENGTH = 1024;
+
 export type DiscordEmbed = {
   title: string;
   color: number;

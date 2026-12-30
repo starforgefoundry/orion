@@ -1,5 +1,9 @@
 import type { PublicPrintRequestFormDto } from '$lib/remotes/dtos/settings.dto';
 import type { SettingsMap } from '$lib/server/repositories/settings.repository';
+import {
+  autoplateErrorMessage,
+  isAutoplateConfigured,
+} from '$lib/server/repositories/autoplate.repository';
 import { BaseService } from '$lib/server/services/base.service';
 import { closureMessage, HOURS_AREA } from '$lib/utils/hours';
 import { spaceDate } from '$lib/utils/space';
@@ -91,6 +95,37 @@ export class SettingsService extends BaseService {
         connected: false as const,
         reason: cause instanceof Error ? cause.message : 'Bambuddy rejected the request.',
       };
+    }
+  }
+
+  async getAutoplateSettings() {
+    const { apiKey, ...settings } = await this.settingsRepository.getSetting('autoplate');
+
+    return { ...settings, hasApiKey: apiKey !== '' };
+  }
+
+  async setAutoplateSettings(value: SettingsMap['autoplate']) {
+    const current = await this.settingsRepository.getSetting('autoplate');
+
+    await this.settingsRepository.setSetting('autoplate', {
+      ...value,
+      apiKey: value.apiKey || current.apiKey,
+    });
+  }
+
+  async getAutoplateStatus() {
+    const config = await this.settingsRepository.getSetting('autoplate');
+
+    if (!isAutoplateConfigured(config)) {
+      return { connected: false as const, reason: 'No Autoplate server is configured.' };
+    }
+
+    try {
+      const { working, queued } = await this.autoplateRepository.getQueue(config);
+
+      return { connected: true as const, working, queued };
+    } catch (cause) {
+      return { connected: false as const, reason: autoplateErrorMessage(cause) };
     }
   }
 

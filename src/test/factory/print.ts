@@ -1,4 +1,5 @@
 import type {
+  AutoplateJob,
   PrintMaterial,
   PrintRequest,
   PrintRequestComment,
@@ -36,6 +37,20 @@ export function printRequestFile(overrides: Partial<PrintRequestFile> = {}): Pri
     fileUrl: 'print-files/part.stl',
     quantity: 1,
     materialId: null,
+    ...overrides,
+  };
+}
+
+export function autoplateJob(overrides: Partial<AutoplateJob> = {}): AutoplateJob {
+  return {
+    printRequestId: newId(),
+    status: 'working',
+    stage: 'plating',
+    startedDate: DateTime.now(),
+    jobId: null,
+    notifyStaff: false,
+    summary: '',
+    projects: [],
     ...overrides,
   };
 }

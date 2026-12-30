@@ -7,7 +7,10 @@
   import PageHeader from '$lib/frontend/components/PageHeader.svelte';
   import { modalManager } from '$lib/frontend/modal-manager.svelte';
   import {
+    getAutoplateSettings,
+    getAutoplateStatus,
     getBambuddySettings,
+    getBambuddyStatus,
     getCarBayAvailability,
     getCarBayPolicy,
     getCarBayRates,
@@ -26,10 +29,11 @@
   import TabletIcon from '@lucide/svelte/icons/tablet';
   import UsersIcon from '@lucide/svelte/icons/users';
   import type { Component } from 'svelte';
+  import AutoplateSettings from './AutoplateSettings.svelte';
   import BambuddySettings from './BambuddySettings.svelte';
-  import BambuddyStatus from './BambuddyStatus.svelte';
   import CarBaySettings from './CarBaySettings.svelte';
   import ClassSettings from './ClassSettings.svelte';
+  import ConnectionStatus from './ConnectionStatus.svelte';
   import EmailTemplateSettings from './EmailTemplateSettings.svelte';
   import KioskSettings from './KioskSettings.svelte';
   import MemberSquareSettings from './MemberSquareSettings.svelte';
@@ -199,12 +203,38 @@
           </QueryState>
         </SettingsSection>
         <SettingsSection
+          title="Autoplate"
+          description="Prepares the plates of each new print request."
+          formId="autoplate-settings"
+        >
+          <div class="flex flex-col gap-4">
+            <ConnectionStatus name="Autoplate" query={getAutoplateStatus()}>
+              {#snippet children(status)}
+                {status.working} working · {status.queued} queued
+              {/snippet}
+            </ConnectionStatus>
+            <QueryState
+              query={getAutoplateSettings()}
+              label="Autoplate settings"
+              pending={settingsPending}
+            >
+              {#snippet children(settings)}
+                <AutoplateSettings autoplateSettings={settings} />
+              {/snippet}
+            </QueryState>
+          </div>
+        </SettingsSection>
+        <SettingsSection
           title="Bambuddy"
           description="Connection to the server that talks to the printers."
           formId="bambuddy-settings"
         >
           <div class="flex flex-col gap-4">
-            <BambuddyStatus />
+            <ConnectionStatus name="Bambuddy" query={getBambuddyStatus()}>
+              {#snippet children(status)}
+                Signed in as {status.username} · {status.printerCount} printers
+              {/snippet}
+            </ConnectionStatus>
             <QueryState
               query={getBambuddySettings()}
               label="Bambuddy settings"

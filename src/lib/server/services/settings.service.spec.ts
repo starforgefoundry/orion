@@ -229,6 +229,32 @@ describe(SettingsService.name, () => {
     });
   });
 
+  describe('Autoplate settings', () => {
+    const SAVED = { serverUrl: 'https://autoplate.test', apiKey: 'secret', notifyAfter: true };
+
+    it('does not send the key to the browser', async () => {
+      stubSetting(SAVED);
+
+      expect(await sut.getAutoplateSettings()).toEqual({
+        serverUrl: SAVED.serverUrl,
+        notifyAfter: true,
+        hasApiKey: true,
+      });
+    });
+
+    it('keeps the saved key when the field is empty', async () => {
+      stubSetting(SAVED);
+      mocks.settingsRepository.setSetting.mockResolvedValue(SAVED as StoredSetting);
+
+      await sut.setAutoplateSettings({ ...SAVED, apiKey: '', notifyAfter: false });
+
+      expect(mocks.settingsRepository.setSetting).toHaveBeenCalledWith('autoplate', {
+        ...SAVED,
+        notifyAfter: false,
+      });
+    });
+  });
+
   describe('getBambuddyStatus', () => {
     it('should report not connected when no server is configured', async () => {
       stubSetting({ serverUrl: '', apiKey: '' });

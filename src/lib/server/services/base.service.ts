@@ -1,3 +1,5 @@
+import { AutoplateRepository } from '$lib/server/repositories/autoplate.repository';
+import { AutoplateJobRepository } from '$lib/server/repositories/autoplate-job.repository';
 import { BambuddyRepository } from '$lib/server/repositories/bambuddy.repository';
 import { BillingCodeRepository } from '$lib/server/repositories/billing-code.repository';
 import { CarBayRepository } from '$lib/server/repositories/car-bay.repository';
@@ -29,6 +31,8 @@ import { VisitRepository } from '$lib/server/repositories/visit.repository';
 import { WaiverRepository } from '$lib/server/repositories/waiver.repository';
 
 export const REPOSITORIES = {
+  autoplateJobRepository: AutoplateJobRepository,
+  autoplateRepository: AutoplateRepository,
   bambuddyRepository: BambuddyRepository,
   billingCodeRepository: BillingCodeRepository,
   carBayRepository: CarBayRepository,

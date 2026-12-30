@@ -16,9 +16,12 @@ vi.mock('$lib/server/utils/payment', { spy: true });
 vi.mock('$lib/server/utils/email', { spy: true });
 
 const WEBHOOK_URL = 'https://discord.com/api/webhooks/test';
+const AUTOPLATE_OFF = { serverUrl: '', apiKey: '', notifyAfter: true };
+const AUTOPLATE_ON = { serverUrl: 'https://autoplate.test', apiKey: 'key' };
 
-function printRequestSettings(discordWebhookUrl: string) {
+function printRequestSettings(discordWebhookUrl: string, autoplate = AUTOPLATE_OFF) {
   return {
+    autoplate,
     printRequest: {
       isOpen: true,
       announcement: '',
@@ -258,6 +261,30 @@ describe(PrintRequestService.name, () => {
         ),
       );
     });
+
+    it.each([
+      { notifyAfter: true, notifications: 0 },
+      { notifyAfter: false, notifications: 1 },
+    ])(
+      'sends $notifications messages at once when notifyAfter is $notifyAfter',
+      async ({ notifyAfter, notifications }) => {
+        const request = factory.printRequestDetail();
+        stubSubmission(request);
+        stubSettings(
+          mocks.settingsRepository,
+          printRequestSettings(WEBHOOK_URL, { ...AUTOPLATE_ON, notifyAfter }),
+        );
+        mocks.autoplateJobRepository.start.mockResolvedValue(undefined);
+
+        await sut.submitPrintRequest(dto);
+        await vi.waitFor(() => expect(sendTemplate).toHaveBeenCalled());
+
+        expect(mocks.autoplateJobRepository.start).toHaveBeenCalledWith(request.id, {
+          notifyStaff: notifyAfter,
+        });
+        expect(mocks.discordRepository.notify).toHaveBeenCalledTimes(notifications);
+      },
+    );
 
     it('should not include special requests field when empty', async () => {
       stubSubmission(factory.printRequestDetail({ specialRequests: '' }));

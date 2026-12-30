@@ -16,6 +16,7 @@
     "test": "npm run test:unit -- --run",
     "format": "prettier --write .",
     "lint": "prettier --check . && eslint .",
+    "autoplate:generate": "oazapfts --optimistic --include=job ../autoplate/server/openapi.json src/lib/server/autoplate/client.ts && prettier --write src/lib/server/autoplate/client.ts",
     "db:generate": "drizzle-kit generate && prettier --write src/lib/server/db/migrations/meta",
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate.ts",
     "db:studio": "drizzle-kit studio",
@@ -50,6 +51,7 @@
     "jszip": "^3.10.1",
     "luxon": "^3.7.2",
     "mode-watcher": "^1.1.0",
+    "oazapfts": "7.4.2",
     "opentype.js": "^2.0.0",
     "prettier": "^3.7.4",
     "prettier-plugin-svelte": "^3.4.1",
@@ -69,6 +71,7 @@
     "vitest": "^4.0.16"
   },
   "dependencies": {
+    "@oazapfts/runtime": "1.2.0",
     "drizzle-orm": "^0.45.3",
     "passkit-generator": "3.6.1",
     "postgres": "^3.4.9",

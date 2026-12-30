@@ -22,6 +22,7 @@
   import { fuckmeshUrl, opensInFuckmesh } from '$lib/utils/fuckmesh';
   import { formatDateTime } from '$lib/frontend/format';
   import { CommentComposer } from './comment-composer.svelte';
+  import { orcaSlicerUrl } from './utils';
 
   type Props = {
     requestId: string;
@@ -60,10 +61,6 @@
     return new URL(fileUrl, page.url.origin).href;
   }
 
-  function slicerUrl(fileUrl: string) {
-    return `orcaslicer://open?file=${encodeURIComponent(absoluteUrl(fileUrl))}`;
-  }
-
   function attachmentFuckmeshUrl(fileName: string, fileUrl: string) {
     return opensInFuckmesh(fileName) ? fuckmeshUrl(absoluteUrl(fileUrl)) : undefined;
   }
@@ -86,7 +83,7 @@
           icon={MonitorUpIcon}
           aria-label="Open in OrcaSlicer"
           size="icon-sm"
-          href={slicerUrl(fileUrl)}
+          href={orcaSlicerUrl(fileUrl)}
           class="bg-success/15 text-success hover:bg-success/25 hover:text-success dark:hover:bg-success/25"
         />
       {/if}

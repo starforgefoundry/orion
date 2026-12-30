@@ -29,6 +29,7 @@ import {
 } from '../../utils/billing';
 import type { EmailTemplateKey } from '../../utils/email-templates';
 import { CAR_BAY_CUSTOMER_TYPE, CAR_BAY_STATUS, CAR_BAY_TIER } from '../../utils/car-bay';
+import { AUTOPLATE_STAGE, AUTOPLATE_STATUS, type AutoplateProject } from '../../utils/autoplate';
 import { CLASS_BOOKING_STATUS, CLASS_INSTANCE_STATUS } from '../../utils/classes';
 import type { HoursArea, HoursPeriod } from '../../utils/hours';
 import { PRINT_REQUEST_STATUS } from '../../utils/print-request';
@@ -109,6 +110,25 @@ export const printRequestFile = pgTable('print_request_file', {
 });
 
 export type PrintRequestFile = InferSelectModel<typeof printRequestFile>;
+
+export const autoplateJob = pgTable('autoplate_job', {
+  printRequestId: text('print_request_id')
+    .notNull()
+    .primaryKey()
+    .references(() => printRequest.id),
+  status: text('status', { enum: enumValues(AUTOPLATE_STATUS) }).notNull(),
+  stage: text('stage', { enum: enumValues(AUTOPLATE_STAGE) })
+    .notNull()
+    .default(AUTOPLATE_STAGE.SENDING),
+  startedDate: luxonTimestamp('started_date').notNull(),
+  /** The id in Autoplate. Null until Autoplate accepts the files. */
+  jobId: text('job_id'),
+  notifyStaff: boolean('notify_staff').notNull(),
+  summary: text('summary').notNull().default(''),
+  projects: jsonb('projects').$type<AutoplateProject[]>().notNull().default([]),
+});
+
+export type AutoplateJob = InferSelectModel<typeof autoplateJob>;
 
 export const printRequestComment = pgTable(
   'print_request_comment',
@@ -812,6 +832,7 @@ export const schema = {
   user,
   printRequest,
   printRequestFile,
+  autoplateJob,
   printRequestComment,
   printRequestCommentFile,
   payment,

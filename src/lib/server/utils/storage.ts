@@ -1,5 +1,5 @@
 import { env } from '$env/dynamic/private';
-import { createReadStream, createWriteStream } from 'node:fs';
+import { createReadStream, createWriteStream, openAsBlob } from 'node:fs';
 import { access, mkdir, rm, stat } from 'node:fs/promises';
 import { dirname, posix, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
@@ -39,7 +39,7 @@ export function storagePath(key: string) {
   return path;
 }
 
-export async function saveFile(file: File, key: string) {
+export async function saveFile(file: Blob, key: string) {
   const path = storagePath(key);
   await mkdir(dirname(path), { recursive: true });
   await pipeline(Readable.fromWeb(file.stream() as NodeReadableStream), createWriteStream(path));
@@ -50,6 +50,11 @@ export async function openFile(key: string) {
   const path = storagePath(key);
   const { size } = await stat(path);
   return { size, stream: createReadStream(path) };
+}
+
+/** Reads the file only when the blob is used, so a large upload stays out of memory. */
+export async function openFileBlob(key: string) {
+  return await openAsBlob(storagePath(key));
 }
 
 export function isMissingFile(e: unknown) {

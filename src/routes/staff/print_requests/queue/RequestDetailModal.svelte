@@ -1,5 +1,6 @@
 <script lang="ts">
   import * as Alert from '$lib/components/ui/alert';
+  import { Spinner } from '$lib/components/ui/spinner';
   import * as Tabs from '$lib/components/ui/tabs';
   import Modal from '$lib/frontend/components/Modal.svelte';
   import QueryState from '$lib/frontend/components/QueryState.svelte';
@@ -7,9 +8,10 @@
   import { DESKTOP_BREAKPOINT, IsMobile } from '$lib/hooks/is-mobile.svelte';
   import FileWarningIcon from '@lucide/svelte/icons/file-warning';
   import Printer3dIcon from '@lucide/svelte/icons/printer-3d';
+  import RequestAutoplateTab from './RequestAutoplateTab.svelte';
   import RequestComments from './RequestComments.svelte';
   import RequestDetailFooter from './RequestDetailFooter.svelte';
-  import RequestDetailsTab from './RequestDetailsTab.svelte';
+  import RequestFacts from './RequestFacts.svelte';
   import RequestFilesTab from './RequestFilesTab.svelte';
   import StatusIndicator from './StatusIndicator.svelte';
   import { REQUEST_DETAIL_TABS, RequestDetail } from './request-detail.svelte';
@@ -26,6 +28,13 @@
     () => requestId,
     () => onClose(),
   );
+  /** On desktop the hidden tab keeps its space, so the dialog does not change its height. */
+  const panelStyle = $derived(belowDesktop.current ? undefined : 'display: block !important');
+  const activeTab = $derived(
+    !belowDesktop.current && detail.activeTab === REQUEST_DETAIL_TABS.COMMENTS
+      ? detail.defaultTab
+      : detail.activeTab,
+  );
 </script>
 
 {#snippet footer()}
@@ -38,7 +47,7 @@
   icon={Printer3dIcon}
   onClose={() => detail.close()}
   footer={detail.hasFooterActions ? footer : undefined}
-  class="flex flex-col gap-4 max-lg:px-3 lg:p-5"
+  class="flex flex-col gap-3 p-3"
 >
   {#snippet headerActions()}
     {#if detail.request}
@@ -48,46 +57,64 @@
 
   <QueryState query={detail.query} label="print request">
     {#snippet children(request)}
-      {#if detail.quoteNotice}
-        <Alert.Root variant="warning">
-          <FileWarningIcon />
-          <Alert.Title>{detail.quoteNotice.title}</Alert.Title>
-          <Alert.Description>{detail.quoteNotice.description}</Alert.Description>
-        </Alert.Root>
-      {/if}
-
-      {#if !belowDesktop.current}
-        <div class="grid grid-cols-[3fr_2fr] gap-4">
-          <div class="flex min-w-0 flex-col gap-4">
-            <RequestDetailsTab {detail} {request} />
-            <RequestFilesTab {detail} {request} />
-          </div>
-          <div class="flex min-h-[30rem] flex-col">
-            <RequestComments {requestId} />
-          </div>
+      <div class="grid flex-1 gap-3 lg:grid-cols-[3fr_2fr]">
+        <div class="flex min-w-0 flex-col gap-3">
+          {#if detail.quoteNotice}
+            <Alert.Root variant="warning">
+              <FileWarningIcon />
+              <Alert.Title>{detail.quoteNotice.title}</Alert.Title>
+              <Alert.Description>{detail.quoteNotice.description}</Alert.Description>
+            </Alert.Root>
+          {/if}
+          <RequestFacts {detail} {request} />
+          <Tabs.Root
+            bind:value={() => activeTab, (tab) => (detail.activeTab = tab)}
+            class="flex flex-1 flex-col"
+          >
+            <Tabs.List class="w-full">
+              {#if detail.hasAutoplate}
+                <Tabs.Trigger value={REQUEST_DETAIL_TABS.AUTOPLATE}>
+                  {#if detail.autoplateWorking}<Spinner />{/if}
+                  Autoplate
+                </Tabs.Trigger>
+              {/if}
+              <Tabs.Trigger value={REQUEST_DETAIL_TABS.FILES}>
+                Files ({request.files.length})
+              </Tabs.Trigger>
+              {#if belowDesktop.current}
+                <Tabs.Trigger value={REQUEST_DETAIL_TABS.COMMENTS}>
+                  Comments ({detail.commentCount})
+                </Tabs.Trigger>
+              {/if}
+            </Tabs.List>
+            <div
+              class="grid flex-1 grid-cols-1 *:col-start-1 *:row-start-1 lg:[&>[hidden]]:invisible lg:[&>[hidden]]:opacity-0"
+            >
+              {#if detail.hasAutoplate}
+                <Tabs.Content value={REQUEST_DETAIL_TABS.AUTOPLATE} style={panelStyle}>
+                  <RequestAutoplateTab {detail} />
+                </Tabs.Content>
+              {/if}
+              <Tabs.Content value={REQUEST_DETAIL_TABS.FILES} style={panelStyle}>
+                <RequestFilesTab {detail} {request} />
+              </Tabs.Content>
+              {#if belowDesktop.current}
+                <Tabs.Content
+                  value={REQUEST_DETAIL_TABS.COMMENTS}
+                  class="flex min-h-[60dvh] flex-col"
+                >
+                  <RequestComments {requestId} />
+                </Tabs.Content>
+              {/if}
+            </div>
+          </Tabs.Root>
         </div>
-      {:else}
-        <Tabs.Root bind:value={detail.activeTab} class="flex min-h-0 flex-1 flex-col">
-          <Tabs.List class="w-full">
-            <Tabs.Trigger value={REQUEST_DETAIL_TABS.DETAILS}>Details</Tabs.Trigger>
-            <Tabs.Trigger value={REQUEST_DETAIL_TABS.FILES}>
-              Files ({request.files.length})
-            </Tabs.Trigger>
-            <Tabs.Trigger value={REQUEST_DETAIL_TABS.COMMENTS}>
-              Comments ({detail.commentCount})
-            </Tabs.Trigger>
-          </Tabs.List>
-          <Tabs.Content value={REQUEST_DETAIL_TABS.DETAILS}>
-            <RequestDetailsTab {detail} {request} />
-          </Tabs.Content>
-          <Tabs.Content value={REQUEST_DETAIL_TABS.FILES}>
-            <RequestFilesTab {detail} {request} />
-          </Tabs.Content>
-          <Tabs.Content value={REQUEST_DETAIL_TABS.COMMENTS} class="flex min-h-[60dvh] flex-col">
+        {#if !belowDesktop.current}
+          <div class="sticky top-0 flex max-h-[calc(90dvh-9rem)] min-h-[27rem] flex-col">
             <RequestComments {requestId} />
-          </Tabs.Content>
-        </Tabs.Root>
-      {/if}
+          </div>
+        {/if}
+      </div>
     {/snippet}
   </QueryState>
 </Modal>

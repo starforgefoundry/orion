@@ -22,7 +22,7 @@
   const quantities = $derived(detail.quantities);
 </script>
 
-<Section title={`Files (${request.files.length})`}>
+<Section title={`${detail.partCount} ${detail.partCount === 1 ? 'part' : 'parts'}`}>
   {#snippet actions()}
     {#if quantities.isEditing}
       <Button size="sm" variant="ghost" onclick={() => quantities.cancel()}>Cancel</Button>
@@ -61,22 +61,20 @@
       />
     {/if}
   {/snippet}
-  <ul class="-my-1 divide-y">
+  <ul class="-my-2 divide-y">
     {#each request.files as file (file.id)}
-      <li class="flex min-h-12 items-center gap-3 py-2 text-base">
-        <FileBoxIcon class="size-5 shrink-0 text-muted-foreground" />
-        <div class="min-w-0 flex-1">
-          <p class="truncate">{file.fileName}</p>
-          {#if file.material}
-            <p class="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span
-                class="size-2.5 shrink-0 rounded-full border"
-                style={`background-color: ${file.material.colorHex}`}
-              ></span>
-              <span class="truncate">{materialLabel(file.material)}</span>
-            </p>
-          {/if}
-        </div>
+      <li class="flex min-h-9 items-center gap-2 text-sm">
+        <FileBoxIcon class="size-4 shrink-0 text-muted-foreground" />
+        <span class="min-w-0 flex-1 truncate">{file.fileName}</span>
+        {#if file.material}
+          <span class="flex max-w-2/5 items-center gap-1.5 text-xs text-muted-foreground">
+            <span
+              class="size-2.5 shrink-0 rounded-full border"
+              style={`background-color: ${file.material.colorHex}`}
+            ></span>
+            <span class="truncate">{materialLabel(file.material)}</span>
+          </span>
+        {/if}
         {#if quantities.isEditing}
           <Input
             type="number"
@@ -84,12 +82,12 @@
             bind:value={quantities.quantities[file.id]}
             min={MIN_QUANTITY}
             max={MAX_QUANTITY}
-            class="h-9 w-20"
+            class="h-7 w-20"
           />
         {:else}
           <span
             class={cn(
-              'shrink-0 rounded-md px-2 py-0.5 text-sm font-semibold tabular-nums',
+              'shrink-0 rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums',
               file.quantity > 1 ? 'bg-warning/15 text-warning' : 'bg-muted',
             )}
           >

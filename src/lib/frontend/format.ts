@@ -1,4 +1,4 @@
-import { DateTime, type DateTimeFormatOptions } from 'luxon';
+import { DateTime, Duration, type DateTimeFormatOptions } from 'luxon';
 
 const MISSING = '—';
 const BYTES_PER_UNIT = 1024;
@@ -58,6 +58,11 @@ export function formatDate(
   style: DateTimeFormatOptions = DATE_STYLE.MEDIUM,
 ) {
   return date ? date.toLocaleString(style) : MISSING;
+}
+
+/** 2:05 */
+export function formatElapsed(milliseconds: number) {
+  return Duration.fromMillis(Math.max(milliseconds, 0)).toFormat('m:ss');
 }
 
 export function formatDateTime(date: DateTime) {

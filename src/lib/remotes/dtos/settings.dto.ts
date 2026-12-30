@@ -48,6 +48,12 @@ export const bambuddySettings = v.object({
   apiKey: v.string(),
 });
 
+export const autoplateSettings = v.object({
+  serverUrl: v.pipe(v.string(), v.url('Enter a valid server URL')),
+  apiKey: v.string(),
+  notifyAfter: v.optional(v.boolean(), false),
+});
+
 export const classSettingsDto = v.object({
   discordWebhookUrl: v.string(),
 });

@@ -1,6 +1,7 @@
 import { building, dev } from '$app/environment';
 import { env } from '$env/dynamic/private';
 import { devLoginUser } from '$lib/server/auth/staff';
+import { autoplateService } from '$lib/server/services/autoplate.service';
 import { carBayService } from '$lib/server/services/car-bay.service';
 import { classService } from '$lib/server/services/class.service';
 import { fileRetentionService } from '$lib/server/services/file-retention.service';
@@ -16,6 +17,7 @@ import { sequence } from '@sveltejs/kit/hooks';
 import { handle as authenticationHandle } from '$lib/server/auth/auth';
 
 const REMINDER_INTERVAL_MS = 5 * 60 * 1000;
+const AUTOPLATE_INTERVAL_MS = 3 * 1000;
 const NIGHTLY_SYNC_HOUR = 3;
 const HOURS_SYNC_HOUR = 0;
 const FILE_CLEANUP_HOUR = 4;
@@ -33,6 +35,7 @@ export const init: ServerInit = () => {
 
   runInBackground(settingsService.importLegacyPrintPricing(), 'import print pricing from Square');
 
+  runEvery(AUTOPLATE_INTERVAL_MS, 'advance Autoplate jobs', () => autoplateService.advanceJobs());
   runEvery(REMINDER_INTERVAL_MS, 'send car bay reminders', () => carBayService.sendDueReminders());
   runEvery(REMINDER_INTERVAL_MS, 'send class reminders', () => classService.sendDueReminders());
   runEvery(REMINDER_INTERVAL_MS, 'send service reminders', () => serviceService.sendDueReminders());
