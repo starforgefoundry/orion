@@ -32,6 +32,8 @@ export type BillingLineItem = {
   unitAmount: number;
   /** Shown under the name, and as the item note on Square receipts. */
   description?: string;
+  /** Added after the discounts, so no discount applies to it. */
+  fee?: true;
 };
 
 export type BillingDiscountRate = { name: string; percent: number };
@@ -63,6 +65,16 @@ export function buildBill(lineItems: BillingLineItem[], rates: BillingDiscountRa
   }
 
   return { lineItems, discounts, subtotal, total };
+}
+
+/** The subtotal stays the amount that the discounts apply to. */
+export function addFee(bill: Bill, name: string, amount: number): Bill {
+  if (amount === 0) return bill;
+  return {
+    ...bill,
+    lineItems: [...bill.lineItems, { name, quantity: 1, unitAmount: amount, fee: true }],
+    total: bill.total + amount,
+  };
 }
 
 /** "12.50" for 1250, for places that print their own dollar sign. */
@@ -107,7 +119,7 @@ export function quoteRequiresCard(quote: OnlinePayment & { total: number }) {
   return quote.total > 0 && isPayableOnline({ ...quote, status: PAYMENT_STATUS.PENDING });
 }
 
-const RELEASABLE_STATUSES: PaymentStatus[] = [
+export const RELEASABLE_STATUSES: PaymentStatus[] = [
   PAYMENT_STATUS.QUOTE,
   PAYMENT_STATUS.PENDING,
   PAYMENT_STATUS.PAID,

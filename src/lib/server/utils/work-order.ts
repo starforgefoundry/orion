@@ -16,14 +16,16 @@ export type WorkOrder = {
 
 export class WorkOrderError extends UserError {}
 
+export function requireNoCharge(payment: Payment | undefined) {
+  if (payment?.status === PAYMENT_STATUS.PROCESSING) {
+    throw new WorkOrderError('A card is being charged for this request. Try again in a moment.');
+  }
+}
+
 /** Refunds the bill of a canceled request, or cancels it when it was never paid. */
 export async function releasePayment(repos: PaymentRepositories, payment: Payment) {
-  if (!canReleasePayment(payment)) {
-    if (payment.status === PAYMENT_STATUS.PROCESSING) {
-      throw new WorkOrderError('A card is being charged for this request. Try again in a moment.');
-    }
-    return;
-  }
+  requireNoCharge(payment);
+  if (!canReleasePayment(payment)) return;
   if (payment.status === PAYMENT_STATUS.PAID) {
     await refundPayment(repos, payment);
   } else {

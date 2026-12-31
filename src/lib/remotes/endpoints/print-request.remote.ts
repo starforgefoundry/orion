@@ -91,7 +91,11 @@ export const updatePrintRequestStatus = command(
   v.intersect([updatePrintRequestStatusDto, v.object({ id: v.string() })]),
   staffOnly(async (dto) => {
     const { id, ...updates } = dto;
-    const response = await printRequestService.updatePrintRequestStatus(id, updates);
+    const response = await printRequestService.updatePrintRequestStatus(
+      id,
+      updates,
+      verifyAuth().email,
+    );
     await getPrintRequests().refresh();
 
     return response;

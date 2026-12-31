@@ -11,6 +11,7 @@ export function printRequestDetail(
   const material = overrides.material ?? printMaterial();
   return {
     ...printRequest({ material: material.id }),
+    organizationId: null,
     organization: null,
     payment: null,
     files: [],

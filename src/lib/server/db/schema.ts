@@ -1,12 +1,15 @@
 import { enumValues } from '../../utils/enum';
 import { sql, type InferSelectModel } from 'drizzle-orm';
 import {
+  bigint,
   boolean,
+  check,
   foreignKey,
   index,
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   text,
   uniqueIndex,
 } from 'drizzle-orm/pg-core';
@@ -32,6 +35,20 @@ import { CAR_BAY_CUSTOMER_TYPE, CAR_BAY_STATUS, CAR_BAY_TIER } from '../../utils
 import { AUTOPLATE_STAGE, AUTOPLATE_STATUS, type AutoplateProject } from '../../utils/autoplate';
 import { CLASS_BOOKING_STATUS, CLASS_INSTANCE_STATUS } from '../../utils/classes';
 import type { HoursArea, HoursPeriod } from '../../utils/hours';
+import {
+  AFTER_STOP,
+  BUDGET_KIND,
+  DEVICE_GRANT_STATUS,
+  JOB_OUTCOME,
+  LEDGER_ACCOUNT,
+  OUTCOME_SOURCE,
+  PRESET_KIND,
+  PRICE_KIND,
+  STOP_REASON,
+  USE_SOURCE,
+  type PrintOptions,
+  type SlicedPlate,
+} from '../../utils/print-farm';
 import { PRINT_REQUEST_STATUS } from '../../utils/print-request';
 import {
   SERVICE_PRICING,
@@ -39,6 +56,17 @@ import {
   type ServiceAnswers,
   type ServiceField,
 } from '../../utils/services';
+
+const idColumn = () =>
+  text('id')
+    .notNull()
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID());
+
+const createdDateColumn = () =>
+  luxonTimestamp('created_date')
+    .notNull()
+    .$defaultFn(() => DateTime.now());
 
 // A database default so rows that existed before passes were issued get a token too.
 const passTokenColumn = () =>
@@ -90,6 +118,9 @@ export const printRequest = pgTable('print_request', {
 
   buildplateCount: integer('buildplate_count').default(1),
   materialCost: integer('material_cost').default(0),
+
+  additionalFee: integer('additional_fee').notNull().default(0),
+  holdForPayment: boolean('hold_for_payment').notNull().default(true),
 });
 
 export type PrintRequest = InferSelectModel<typeof printRequest>;
@@ -200,9 +231,13 @@ export const payment = pgTable(
     squareOrderId: text('square_order_id'),
     squarePaymentId: text('square_payment_id'),
     squareInvoiceId: text('square_invoice_id'),
+    // Goes up with each change of the bill, so a customer never approves or pays an old price.
+    quoteVersion: integer('quote_version').notNull().default(1),
     // Set before the call to Square, so a charge that stopped halfway can be found and finished.
     chargeKey: text('charge_key'),
     chargeStartedAt: luxonTimestamp('charge_started_at'),
+    // Set only by a cancel of the request. Old canceled requests can be paid, and they stay paid.
+    releaseStartedAt: luxonTimestamp('release_started_at'),
   },
   (table) => [
     index('square_invoice_idx').on(table.squareInvoiceId),
@@ -211,6 +246,42 @@ export const payment = pgTable(
 );
 
 export type Payment = InferSelectModel<typeof payment>;
+
+/** One vendor and material type. A print material is one color of it, and all colors have its prices. */
+export const printFilamentProduct = pgTable(
+  'print_filament_product',
+  {
+    id: idColumn(),
+    vendor: text('vendor').notNull(),
+    materialType: text('material_type').notNull(),
+    // The filament type of the slicer, e.g. "PLA".
+    baseType: text('base_type').notNull(),
+    archived: boolean('archived').notNull().default(false),
+  },
+  (table) => [uniqueIndex('print_filament_product_name_idx').on(table.vendor, table.materialType)],
+);
+
+export type PrintFilamentProduct = InferSelectModel<typeof printFilamentProduct>;
+
+/** Rows never change. The newest row of a kind is the present price. */
+export const printFilamentPrice = pgTable(
+  'print_filament_price',
+  {
+    id: idColumn(),
+    productId: text('product_id')
+      .notNull()
+      .references(() => printFilamentProduct.id),
+    kind: text('kind', { enum: enumValues(PRICE_KIND) }).notNull(),
+    centsPerKg: integer('cents_per_kg').notNull(),
+    createdDate: createdDateColumn(),
+    actorEmail: text('actor_email').notNull(),
+  },
+  (table) => [
+    index('print_filament_price_product_idx').on(table.productId, table.kind, table.createdDate),
+  ],
+);
+
+export type PrintFilamentPrice = InferSelectModel<typeof printFilamentPrice>;
 
 /** Allows one active material per vendor, type and color. */
 export const ACTIVE_FILAMENT_INDEX = 'print_material_active_filament_idx';
@@ -230,6 +301,9 @@ export const printMaterial = pgTable(
     materialType: text('material_type').notNull(),
     colorName: text('color_name').notNull(),
     colorHex: text('color_hex').notNull(),
+    productId: text('product_id')
+      .notNull()
+      .references(() => printFilamentProduct.id),
   },
   (table) => [
     uniqueIndex(ACTIVE_FILAMENT_INDEX)
@@ -239,6 +313,312 @@ export const printMaterial = pgTable(
 );
 
 export type PrintMaterial = InferSelectModel<typeof printMaterial>;
+
+/** A preset that OrcaSlicer gets from Orion. The name never changes, because sliced files have it. */
+export const printProfile = pgTable(
+  'print_profile',
+  {
+    id: idColumn(),
+    kind: text('kind', { enum: enumValues(PRESET_KIND) }).notNull(),
+    name: text('name').notNull().unique(),
+    printerModel: text('printer_model').notNull(),
+    // Only a filament preset has a material.
+    materialId: text('material_id').references(() => printMaterial.id),
+    parentName: text('parent_name').notNull(),
+    settings: jsonb('settings').$type<Record<string, unknown>>().notNull(),
+    updatedDate: luxonTimestamp('updated_date').notNull(),
+    actorEmail: text('actor_email').notNull(),
+  },
+  (table) => [
+    uniqueIndex('print_profile_material_idx').on(table.materialId, table.printerModel),
+    uniqueIndex('print_profile_model_idx')
+      .on(table.kind, table.printerModel)
+      .where(sql`${table.materialId} is null`),
+    check(
+      'print_profile_material_check',
+      sql`(${table.materialId} is not null) = (${table.kind} = 'filament')`,
+    ),
+  ],
+);
+
+export type PrintProfile = InferSelectModel<typeof printProfile>;
+
+export const printProjectFile = pgTable(
+  'print_project_file',
+  {
+    id: idColumn(),
+    printRequestId: text('print_request_id')
+      .notNull()
+      .references(() => printRequest.id),
+    printerModel: text('printer_model').notNull(),
+    name: text('name').notNull(),
+    fileKey: text('file_key').notNull(),
+    // Counts for each request and printer model.
+    version: integer('version').notNull(),
+    // Empty for a file that no staff member uploaded.
+    actorEmail: text('actor_email'),
+    createdDate: createdDateColumn(),
+  },
+  (table) => [
+    uniqueIndex('print_project_file_version_idx').on(
+      table.printRequestId,
+      table.printerModel,
+      table.version,
+    ),
+  ],
+);
+
+export type PrintProjectFile = InferSelectModel<typeof printProjectFile>;
+
+/** One sliced file. Its name in storage is its SHA-256, and OrionFarm reads it from there. */
+export const printPlateFile = pgTable('print_plate_file', {
+  id: idColumn(),
+  sha256: text('sha256').notNull().unique(),
+  sizeBytes: integer('size_bytes').notNull(),
+  fileName: text('file_name').notNull(),
+  printerModel: text('printer_model').notNull(),
+  nozzle: text('nozzle').notNull(),
+  plates: jsonb('plates').$type<SlicedPlate[]>().notNull(),
+  actorEmail: text('actor_email').notNull(),
+  createdDate: createdDateColumn(),
+  deletedDate: luxonTimestamp('deleted_date'),
+});
+
+export type PrintPlateFile = InferSelectModel<typeof printPlateFile>;
+
+export const printPlate = pgTable(
+  'print_plate',
+  {
+    id: idColumn(),
+    plateFileId: text('plate_file_id')
+      .notNull()
+      .references(() => printPlateFile.id),
+    plateIndex: integer('plate_index').notNull(),
+    name: text('name').notNull(),
+    printRequestId: text('print_request_id').references(() => printRequest.id),
+    // The staff member of a personal print.
+    ownerEmail: text('owner_email'),
+    copies: integer('copies').notNull(),
+    plannedSeconds: integer('planned_seconds').notNull(),
+    brim: boolean('brim').notNull(),
+    options: jsonb('options').$type<PrintOptions>().notNull(),
+    // The first version of the bill that has this plate. Empty: the plate has no price.
+    quoteVersion: integer('quote_version'),
+    submissionId: text('submission_id').notNull(),
+    actorEmail: text('actor_email').notNull(),
+    createdDate: createdDateColumn(),
+  },
+  (table) => [
+    uniqueIndex('print_plate_submission_idx').on(table.submissionId, table.plateIndex),
+    index('print_plate_request_idx').on(table.printRequestId),
+    index('print_plate_owner_idx').on(table.ownerEmail),
+    index('print_plate_file_idx').on(table.plateFileId),
+    check(
+      'print_plate_owner_check',
+      sql`(${table.printRequestId} is null) <> (${table.ownerEmail} is null)`,
+    ),
+  ],
+);
+
+export type PrintPlate = InferSelectModel<typeof printPlate>;
+
+export const printPlateFilament = pgTable(
+  'print_plate_filament',
+  {
+    plateId: text('plate_id')
+      .notNull()
+      .references(() => printPlate.id),
+    filamentIndex: integer('filament_index').notNull(),
+    materialId: text('material_id')
+      .notNull()
+      .references(() => printMaterial.id),
+    // Empty when the sliced file named the material itself.
+    selectedByEmail: text('selected_by_email'),
+    milligrams: integer('milligrams').notNull(),
+    // Copies, so a later price change does not change an old plate.
+    saleCentsPerKg: integer('sale_cents_per_kg').notNull(),
+    purchaseCentsPerKg: integer('purchase_cents_per_kg').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.plateId, table.filamentIndex] })],
+);
+
+export type PrintPlateFilament = InferSelectModel<typeof printPlateFilament>;
+
+/** Two presses, two pods or a lost reply make only one next job for a print. */
+export const NEXT_JOB_INDEX = 'print_job_reprint_idx';
+
+/** One wanted print of one copy of a plate. It has the id of its row in `farm.job`. */
+export const printJob = pgTable(
+  'print_job',
+  {
+    id: idColumn(),
+    plateId: text('plate_id')
+      .notNull()
+      .references(() => printPlate.id),
+    copyNumber: integer('copy_number').notNull(),
+    reprintOfJobId: text('reprint_of_job_id'),
+    manualHold: boolean('manual_hold').notNull().default(false),
+    printId: text('print_id'),
+    printerId: text('printer_id'),
+    printerName: text('printer_name'),
+    startedDate: luxonTimestamp('started_date'),
+    endedDate: luxonTimestamp('ended_date'),
+    outcome: text('outcome', { enum: enumValues(JOB_OUTCOME) }),
+    outcomeSource: text('outcome_source', { enum: enumValues(OUTCOME_SOURCE) }),
+    outcomeActor: text('outcome_actor'),
+    outcomeText: text('outcome_text'),
+    percent: integer('percent'),
+    createdDate: createdDateColumn(),
+  },
+  (table) => [
+    uniqueIndex(NEXT_JOB_INDEX).on(table.reprintOfJobId),
+    index('print_job_plate_idx').on(table.plateId),
+    index('print_job_ended_idx').on(table.endedDate),
+    foreignKey({
+      name: 'print_job_reprint_of_job_id_fk',
+      columns: [table.reprintOfJobId],
+      foreignColumns: [table.id],
+    }),
+    check(
+      'print_job_outcome_check',
+      sql`(${table.outcome} is null) = (${table.endedDate} is null)`,
+    ),
+  ],
+);
+
+export type PrintJob = InferSelectModel<typeof printJob>;
+
+/** What staff want after a stop. Each press has its row, and the last row of a job counts. */
+export const printJobStop = pgTable(
+  'print_job_stop',
+  {
+    id: integer('id').primaryKey().generatedAlwaysAsIdentity(),
+    jobId: text('job_id')
+      .notNull()
+      .references(() => printJob.id),
+    stopReason: text('stop_reason', { enum: enumValues(STOP_REASON) }).notNull(),
+    afterStop: text('after_stop', { enum: enumValues(AFTER_STOP) }).notNull(),
+  },
+  (table) => [index('print_job_stop_job_idx').on(table.jobId)],
+);
+
+export type StopChoice = Pick<InferSelectModel<typeof printJobStop>, 'stopReason' | 'afterStop'>;
+
+export const printJobUse = pgTable(
+  'print_job_use',
+  {
+    jobId: text('job_id')
+      .notNull()
+      .references(() => printJob.id),
+    printId: text('print_id').notNull(),
+    filamentIndex: integer('filament_index').notNull(),
+    materialId: text('material_id')
+      .notNull()
+      .references(() => printMaterial.id),
+    milligrams: integer('milligrams').notNull(),
+    source: text('source', { enum: enumValues(USE_SOURCE) }).notNull(),
+    // Nobody pays for an observed print, so its use has no ledger row.
+    observed: boolean('observed').notNull().default(false),
+  },
+  (table) => [primaryKey({ columns: [table.jobId, table.printId, table.filamentIndex] })],
+);
+
+export type PrintJobUse = InferSelectModel<typeof printJobUse>;
+
+/** Rows never change: a correction is a reverse row and a new row. */
+export const filamentLedger = pgTable(
+  'filament_ledger',
+  {
+    id: idColumn(),
+    createdDate: createdDateColumn(),
+    materialId: text('material_id')
+      .notNull()
+      .references(() => printMaterial.id),
+    milligrams: integer('milligrams').notNull(),
+    account: text('account', { enum: enumValues(LEDGER_ACCOUNT) }).notNull(),
+    reason: text('reason').notNull(),
+    printRequestId: text('print_request_id').references(() => printRequest.id),
+    // The staff member whose budget pays.
+    staffEmail: text('staff_email'),
+    jobId: text('job_id').references(() => printJob.id),
+    // Also set for a print that has no job.
+    printId: text('print_id'),
+    purchaseCentsPerKg: integer('purchase_cents_per_kg').notNull(),
+    outboxId: bigint('outbox_id', { mode: 'number' }),
+    actor: text('actor').notNull(),
+  },
+  (table) => [
+    index('filament_ledger_job_idx').on(table.jobId),
+    index('filament_ledger_print_idx').on(table.printId),
+    index('filament_ledger_staff_idx').on(table.staffEmail, table.createdDate),
+  ],
+);
+
+export type FilamentLedgerRow = InferSelectModel<typeof filamentLedger>;
+
+/** Rows never change. */
+export const staffPrintBudget = pgTable(
+  'staff_print_budget',
+  {
+    id: idColumn(),
+    staffEmail: text('staff_email').notNull(),
+    kind: text('kind', { enum: enumValues(BUDGET_KIND) }).notNull(),
+    // Empty on a limit row: no limit.
+    limitCents: integer('limit_cents'),
+    createdDate: createdDateColumn(),
+    actorEmail: text('actor_email').notNull(),
+    note: text('note').notNull().default(''),
+  },
+  (table) => [
+    index('staff_print_budget_staff_idx').on(table.staffEmail, table.createdDate),
+    check(
+      'staff_print_budget_limit_check',
+      sql`${table.limitCents} is null or ${table.kind} = 'limit'`,
+    ),
+  ],
+);
+
+export type StaffPrintBudget = InferSelectModel<typeof staffPrintBudget>;
+
+/** One sign-in of a plugin (RFC 8628). The codes are stored as hashes. */
+export const deviceGrant = pgTable('device_grant', {
+  id: idColumn(),
+  deviceCodeHash: text('device_code_hash').notNull().unique(),
+  userCodeHash: text('user_code_hash').notNull().unique(),
+  deviceName: text('device_name').notNull(),
+  status: text('status', { enum: enumValues(DEVICE_GRANT_STATUS) })
+    .notNull()
+    .default(DEVICE_GRANT_STATUS.PENDING),
+  staffEmail: text('staff_email'),
+  createdDate: createdDateColumn(),
+  expiresDate: luxonTimestamp('expires_date').notNull(),
+  lastPollDate: luxonTimestamp('last_poll_date'),
+});
+
+export type DeviceGrant = InferSelectModel<typeof deviceGrant>;
+
+/** A wrong code that a signed-in staff member typed. */
+export const deviceCodeMiss = pgTable(
+  'device_code_miss',
+  {
+    id: idColumn(),
+    staffEmail: text('staff_email').notNull(),
+    createdDate: createdDateColumn(),
+  },
+  (table) => [index('device_code_miss_staff_idx').on(table.staffEmail, table.createdDate)],
+);
+
+export const apiToken = pgTable('api_token', {
+  id: idColumn(),
+  tokenHash: text('token_hash').notNull().unique(),
+  staffEmail: text('staff_email').notNull(),
+  deviceName: text('device_name').notNull(),
+  createdDate: createdDateColumn(),
+  lastUsedDate: luxonTimestamp('last_used_date').notNull(),
+  revokedDate: luxonTimestamp('revoked_date'),
+});
+
+export type ApiToken = InferSelectModel<typeof apiToken>;
 
 export const settings = pgTable('settings', {
   key: text('key').notNull().primaryKey(),
@@ -839,7 +1219,22 @@ export const schema = {
   printRequestComment,
   printRequestCommentFile,
   payment,
+  printFilamentProduct,
+  printFilamentPrice,
   printMaterial,
+  printProfile,
+  printProjectFile,
+  printPlateFile,
+  printPlate,
+  printPlateFilament,
+  printJob,
+  printJobStop,
+  printJobUse,
+  filamentLedger,
+  staffPrintBudget,
+  deviceGrant,
+  deviceCodeMiss,
+  apiToken,
   settings,
   squareWebhookLog,
   emailTemplate,

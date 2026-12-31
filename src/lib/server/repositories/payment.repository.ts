@@ -3,12 +3,23 @@ import { schema, type Payment } from '$lib/server/db/schema';
 import { BaseRepository } from '$lib/server/repositories/base.repository';
 import {
   initialStatus,
+  RELEASABLE_STATUSES,
   PAYMENT_STATUS,
   type Bill,
   type PaymentStatus,
   type PaymentType,
 } from '$lib/utils/billing';
-import { and, eq, inArray, isNull, lt, type InferInsertModel } from 'drizzle-orm';
+import {
+  and,
+  eq,
+  inArray,
+  isNull,
+  lt,
+  or,
+  sql,
+  type InferInsertModel,
+  type SQL,
+} from 'drizzle-orm';
 import { DateTime } from 'luxon';
 
 export type PaymentCustomer = { name: string; email: string };
@@ -26,7 +37,22 @@ export class PaymentError extends UserError {}
 
 export class PaymentStateError extends PaymentError {}
 
-const EDITABLE_STATUSES = [PAYMENT_STATUS.QUOTE, PAYMENT_STATUS.PENDING];
+const EDITABLE_STATUSES: PaymentStatus[] = [PAYMENT_STATUS.QUOTE, PAYMENT_STATUS.PENDING];
+
+/** A bill of $0 is `paid` with no card, so it stays open for the price of the next plate. */
+export function isEditable({ status, total }: Pick<Payment, 'status' | 'total'>) {
+  return EDITABLE_STATUSES.includes(status) || (status === PAYMENT_STATUS.PAID && total === 0);
+}
+
+const isEditableRow = or(
+  inArray(schema.payment.status, EDITABLE_STATUSES),
+  and(eq(schema.payment.status, PAYMENT_STATUS.PAID), eq(schema.payment.total, 0)),
+);
+
+/** The bill did not change since the customer saw it. */
+function isVersion({ quoteVersion }: Pick<Payment, 'quoteVersion'>) {
+  return eq(schema.payment.quoteVersion, quoteVersion);
+}
 
 export class PaymentRepository extends BaseRepository {
   async getById(paymentId: string) {
@@ -64,8 +90,8 @@ export class PaymentRepository extends BaseRepository {
       .values({ ...values, ...(id && { id }) })
       .onConflictDoUpdate({
         target: schema.payment.id,
-        set: values,
-        setWhere: inArray(schema.payment.status, EDITABLE_STATUSES),
+        set: { ...values, quoteVersion: sql`${schema.payment.quoteVersion} + 1` },
+        setWhere: isEditableRow,
       })
       .returning();
     if (!result) throw new PaymentStateError('This payment can no longer be changed');
@@ -81,25 +107,87 @@ export class PaymentRepository extends BaseRepository {
     return payment;
   }
 
-  /** Moves a payment out of `from` only if nothing else already did. */
+  /**
+   * Moves a payment out of `from` only if nothing else already did. With `condition`, also only if
+   * the stored row agrees with it.
+   */
   async transition(
     paymentId: string,
     from: PaymentStatus,
     updates: Partial<InferInsertModel<typeof schema.payment>>,
+    condition?: SQL,
   ) {
     const [payment] = await this.db
       .update(schema.payment)
       .set(updates)
-      .where(and(eq(schema.payment.id, paymentId), eq(schema.payment.status, from)))
+      .where(and(eq(schema.payment.id, paymentId), eq(schema.payment.status, from), condition))
       .returning();
     return payment;
   }
 
+  /** Writes a new price over an editable bill. A quote must be approved again. */
+  async reprice(
+    payment: Payment,
+    { bill, organizationId, ...wanted }: Pick<NewPayment, 'status' | 'bill' | 'organizationId'>,
+  ) {
+    const status = initialStatus(wanted.status, bill.total);
+    const [repriced] = await this.db
+      .update(schema.payment)
+      .set({
+        status,
+        paymentDate: status === PAYMENT_STATUS.PAID ? DateTime.now() : null,
+        lineItems: bill.lineItems,
+        discounts: bill.discounts,
+        total: bill.total,
+        organizationId,
+        quoteVersion: sql`${schema.payment.quoteVersion} + 1`,
+      })
+      .where(
+        and(
+          eq(schema.payment.id, payment.id),
+          eq(schema.payment.status, payment.status),
+          eq(schema.payment.quoteVersion, payment.quoteVersion),
+        ),
+      )
+      .returning();
+    return repriced;
+  }
+
+  /** An invoice with no link is one that Orion replaces, so its end does not cancel the bill. */
+  async startInvoiceReplacement({ id }: Pick<Payment, 'id'>) {
+    await this.update(id, { paymentUrl: null });
+  }
+
+  async clearInvoice({ id, status }: Pick<Payment, 'id' | 'status'>) {
+    await this.transition(id, status, { squareInvoiceId: null });
+  }
+
+  async startRelease({ id }: Pick<Payment, 'id'>) {
+    await this.update(id, { releaseStartedAt: DateTime.now() });
+  }
+
+  async getStoppedReleases(startedBefore: DateTime) {
+    return await this.db
+      .select()
+      .from(schema.payment)
+      .where(
+        and(
+          inArray(schema.payment.status, RELEASABLE_STATUSES),
+          lt(schema.payment.releaseStartedAt, startedBefore),
+        ),
+      );
+  }
+
   async approveQuote(payment: Payment) {
-    return await this.transition(payment.id, PAYMENT_STATUS.QUOTE, {
-      status: initialStatus(PAYMENT_STATUS.PENDING, payment.total),
-      paymentDate: payment.total === 0 ? DateTime.now() : null,
-    });
+    return await this.transition(
+      payment.id,
+      PAYMENT_STATUS.QUOTE,
+      {
+        status: initialStatus(PAYMENT_STATUS.PENDING, payment.total),
+        paymentDate: payment.total === 0 ? DateTime.now() : null,
+      },
+      isVersion(payment),
+    );
   }
 
   async declineQuote(paymentId: string) {
@@ -124,11 +212,16 @@ export class PaymentRepository extends BaseRepository {
 
   /** Each try has its own key, because Square refuses a key that comes again with a new card. */
   async startCharge(payment: Payment) {
-    const started = await this.transition(payment.id, PAYMENT_STATUS.PENDING, {
-      status: PAYMENT_STATUS.PROCESSING,
-      chargeKey: crypto.randomUUID(),
-      chargeStartedAt: DateTime.now(),
-    });
+    const started = await this.transition(
+      payment.id,
+      PAYMENT_STATUS.PENDING,
+      {
+        status: PAYMENT_STATUS.PROCESSING,
+        chargeKey: crypto.randomUUID(),
+        chargeStartedAt: DateTime.now(),
+      },
+      and(isVersion(payment), isNull(schema.payment.releaseStartedAt)),
+    );
     if (!started) throw new PaymentStateError('This payment is not waiting to be paid');
     return started;
   }
@@ -172,13 +265,20 @@ export class PaymentRepository extends BaseRepository {
     invoiceId: string,
     status: typeof PAYMENT_STATUS.PAID | typeof PAYMENT_STATUS.CANCELED,
   ) {
+    const isOfInvoice = eq(schema.payment.squareInvoiceId, invoiceId);
+    if (status === PAYMENT_STATUS.CANCELED) {
+      await this.db
+        .update(schema.payment)
+        .set({ squareInvoiceId: null })
+        .where(and(isOfInvoice, isNull(schema.payment.paymentUrl), isEditableRow));
+    }
     await this.db
       .update(schema.payment)
       .set({
         status: status,
         paymentDate: status === PAYMENT_STATUS.PAID ? DateTime.now() : undefined,
       })
-      .where(eq(schema.payment.squareInvoiceId, invoiceId))
+      .where(isOfInvoice)
       .execute();
   }
 }

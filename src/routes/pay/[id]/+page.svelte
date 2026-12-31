@@ -19,9 +19,11 @@
   const checkout = $derived(checkoutQuery.current);
 
   async function pay(sourceId: string) {
+    const { id, quoteVersion } = checkout!;
     try {
-      await payPayment({ id: checkout!.id, sourceId });
+      await payPayment({ id, quoteVersion, sourceId });
     } catch (error) {
+      // The server refuses an old price, so the page then shows the new one.
       await checkoutQuery.refresh();
       throw error;
     }

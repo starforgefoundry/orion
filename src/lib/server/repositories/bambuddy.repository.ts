@@ -49,7 +49,10 @@ type PrinterStatus = {
   ams: { id: number; tray: { id: number }[] }[] | null;
 };
 
-export function printerForLabel(printers: BambuddyPrinter[], label: string) {
+export function printerForLabel<Printer extends { name: string }>(
+  printers: Printer[],
+  label: string,
+) {
   const [, nameWithoutSpaces] = label.split(PRINTER_LABEL_PREFIX);
   if (!nameWithoutSpaces) return undefined;
   return printers.find((printer) => printer.name.replace(/ /g, '').includes(nameWithoutSpaces));

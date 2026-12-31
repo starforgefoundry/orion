@@ -58,8 +58,10 @@ export function payment(overrides: Partial<Payment> = {}): Payment {
     squareOrderId: null,
     squarePaymentId: null,
     squareInvoiceId: null,
+    quoteVersion: 1,
     chargeKey: null,
     chargeStartedAt: null,
+    releaseStartedAt: null,
     ...overrides,
   };
 }

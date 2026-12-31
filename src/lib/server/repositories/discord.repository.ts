@@ -3,6 +3,8 @@ import { BaseRepository } from '$lib/server/repositories/base.repository';
 export const DISCORD_COLOR = {
   GREEN: 0x57f287,
   BLURPLE: 0x5865f2,
+  YELLOW: 0xfee75c,
+  RED: 0xed4245,
 } as const;
 
 /** Discord rejects the whole message when a field value is longer. */

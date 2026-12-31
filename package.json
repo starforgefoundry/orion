@@ -21,6 +21,7 @@
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate.ts",
     "db:studio": "drizzle-kit studio",
     "db:seed": "node --env-file-if-exists=.env scripts/seed.ts",
+    "farm:generate": "openapi-typescript contracts/farm-api.yaml -o src/lib/server/farm/farm-api.d.ts && openapi-typescript contracts/plugin-api.yaml -o src/lib/server/farm/plugin-api.d.ts",
     "db:verify-files": "node --env-file-if-exists=.env scripts/verify-files.ts"
   },
   "devDependencies": {
@@ -39,6 +40,7 @@
     "@types/luxon": "^3.7.1",
     "@types/node": "^24.10.4",
     "@types/opentype.js": "^1.3.10",
+    "@types/yauzl": "^3.4.0",
     "barqode": "^0.0.2",
     "bits-ui": "^2.18.0",
     "cn": "^0.4.0",
@@ -52,6 +54,7 @@
     "luxon": "^3.7.2",
     "mode-watcher": "^1.1.0",
     "oazapfts": "7.4.2",
+    "openapi-typescript": "^7.13.0",
     "opentype.js": "^2.0.0",
     "prettier": "^3.7.4",
     "prettier-plugin-svelte": "^3.4.1",
@@ -73,8 +76,11 @@
   "dependencies": {
     "@oazapfts/runtime": "1.2.0",
     "drizzle-orm": "^0.45.3",
+    "fast-xml-parser": "^5.12.2",
+    "openapi-fetch": "^0.17.0",
     "passkit-generator": "3.6.1",
     "postgres": "^3.4.9",
-    "square": "^43.2.1"
+    "square": "^43.2.1",
+    "yauzl": "^3.4.0"
   }
 }

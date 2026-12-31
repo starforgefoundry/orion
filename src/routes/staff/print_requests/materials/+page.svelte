@@ -17,6 +17,7 @@
   import SearchIcon from '@lucide/svelte/icons/search';
   import TrashIcon from '@lucide/svelte/icons/trash';
   import { MaterialCatalog } from './material-catalog.svelte';
+  import ProductRow from './ProductRow.svelte';
 
   const manager = new MaterialCatalog();
 
@@ -26,6 +27,100 @@
     manager.edit(material);
   }
 </script>
+
+{#snippet materialRow(material: PrintMaterial)}
+  {@const label = materialLabel(material)}
+  <Table.Row
+    class="cursor-pointer"
+    tabindex={0}
+    onclick={() => manager.edit(material)}
+    onkeydown={(e) => handleRowKeydown(e, material)}
+  >
+    <Table.Cell class="max-w-56">
+      <div class="flex items-center gap-3">
+        <span
+          class="size-4 shrink-0 rounded-full border"
+          style={`background-color: ${material.colorHex}`}
+        ></span>
+        <div class="min-w-0">
+          {#if manager.hasProducts}
+            <div class="truncate">{material.colorName}</div>
+          {:else}
+            <div class="truncate font-medium">{label}</div>
+            <div class="truncate text-xs text-muted-foreground md:hidden">
+              {material.vendor}
+            </div>
+          {/if}
+        </div>
+      </div>
+    </Table.Cell>
+
+    {#if manager.hasProducts}
+      <Table.Cell class="hidden md:table-cell" />
+      <Table.Cell class="hidden md:table-cell" />
+    {:else}
+      <Table.Cell class="hidden md:table-cell">{material.vendor}</Table.Cell>
+    {/if}
+
+    <Table.Cell class="hidden font-mono text-xs sm:table-cell">
+      {#if material.tagId}
+        {material.tagId}
+      {:else}
+        <span class="text-muted-foreground">—</span>
+      {/if}
+    </Table.Cell>
+
+    <Table.Cell onclick={(e) => e.stopPropagation()}>
+      <Switch
+        checked={material.available}
+        onCheckedChange={(value) => manager.setAvailability(material.id, value)}
+        aria-label={`${label} available`}
+      />
+    </Table.Cell>
+
+    <Table.Cell onclick={(e) => e.stopPropagation()}>
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger>
+          {#snippet child({ props })}
+            <IconButton
+              {...props}
+              icon={EllipsisVerticalIcon}
+              aria-label="Material options"
+              size="icon"
+              tooltip={false}
+            />
+          {/snippet}
+        </DropdownMenu.Trigger>
+        <DropdownMenu.Content align="end" class="w-56">
+          <DropdownMenu.Item onSelect={() => manager.edit(material)}>
+            <PencilIcon />
+            Edit
+          </DropdownMenu.Item>
+          <DropdownMenu.Item
+            disabled={!material.tagId || manager.downloadingCardId === material.id}
+            onSelect={() => manager.downloadCard(material)}
+          >
+            <BoxIcon />
+            Download Filament Card
+          </DropdownMenu.Item>
+          <DropdownMenu.Separator />
+          <DropdownMenu.Item variant="destructive" onSelect={() => manager.archive(material)}>
+            <TrashIcon />
+            Delete
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Root>
+    </Table.Cell>
+  </Table.Row>
+{/snippet}
+
+{#snippet empty()}
+  <Table.Row>
+    <Table.Cell colspan={6} class="h-24 text-center text-muted-foreground">
+      {manager.searchTerm ? 'No materials match your search.' : 'No print materials yet.'}
+    </Table.Cell>
+  </Table.Row>
+{/snippet}
 
 <PageHeader title="Print Materials">
   {#snippet actions()}
@@ -59,98 +154,39 @@
       <Table.Header class="bg-muted/50">
         <Table.Row>
           <Table.Head>Material</Table.Head>
-          <Table.Head class="hidden md:table-cell">Vendor</Table.Head>
+          {#if manager.hasProducts}
+            <Table.Head class="hidden text-right md:table-cell">Sale price</Table.Head>
+            <Table.Head class="hidden pr-12 text-right md:table-cell">Purchase cost</Table.Head>
+          {:else}
+            <Table.Head class="hidden md:table-cell">Vendor</Table.Head>
+          {/if}
           <Table.Head class="hidden sm:table-cell">Tag ID</Table.Head>
           <Table.Head class="w-24">Available</Table.Head>
           <Table.Head class="w-0"><span class="sr-only">Actions</span></Table.Head>
         </Table.Row>
       </Table.Header>
       <Table.Body>
-        {#each manager.results as material (material.id)}
-          {@const label = materialLabel(material)}
-          <Table.Row
-            class="cursor-pointer"
-            tabindex={0}
-            onclick={() => manager.edit(material)}
-            onkeydown={(e) => handleRowKeydown(e, material)}
-          >
-            <Table.Cell class="max-w-56">
-              <div class="flex items-center gap-3">
-                <span
-                  class="size-4 shrink-0 rounded-full border"
-                  style={`background-color: ${material.colorHex}`}
-                ></span>
-                <div class="min-w-0">
-                  <div class="truncate font-medium">{label}</div>
-                  <div class="truncate text-xs text-muted-foreground md:hidden">
-                    {material.vendor}
-                  </div>
-                </div>
-              </div>
-            </Table.Cell>
-
-            <Table.Cell class="hidden md:table-cell">{material.vendor}</Table.Cell>
-
-            <Table.Cell class="hidden font-mono text-xs sm:table-cell">
-              {#if material.tagId}
-                {material.tagId}
-              {:else}
-                <span class="text-muted-foreground">—</span>
-              {/if}
-            </Table.Cell>
-
-            <Table.Cell onclick={(e) => e.stopPropagation()}>
-              <Switch
-                checked={material.available}
-                onCheckedChange={(value) => manager.setAvailability(material.id, value)}
-                aria-label={`${label} available`}
-              />
-            </Table.Cell>
-
-            <Table.Cell onclick={(e) => e.stopPropagation()}>
-              <DropdownMenu.Root>
-                <DropdownMenu.Trigger>
-                  {#snippet child({ props })}
-                    <IconButton
-                      {...props}
-                      icon={EllipsisVerticalIcon}
-                      aria-label="Material options"
-                      size="icon"
-                      tooltip={false}
-                    />
-                  {/snippet}
-                </DropdownMenu.Trigger>
-                <DropdownMenu.Content align="end" class="w-56">
-                  <DropdownMenu.Item onSelect={() => manager.edit(material)}>
-                    <PencilIcon />
-                    Edit
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Item
-                    disabled={!material.tagId || manager.downloadingCardId === material.id}
-                    onSelect={() => manager.downloadCard(material)}
-                  >
-                    <BoxIcon />
-                    Download Filament Card
-                  </DropdownMenu.Item>
-                  <DropdownMenu.Separator />
-                  <DropdownMenu.Item
-                    variant="destructive"
-                    onSelect={() => manager.archive(material)}
-                  >
-                    <TrashIcon />
-                    Delete
-                  </DropdownMenu.Item>
-                </DropdownMenu.Content>
-              </DropdownMenu.Root>
-            </Table.Cell>
-          </Table.Row>
+        {#if manager.hasProducts}
+          {#each manager.groups as { product, materials } (product.id)}
+            <ProductRow
+              {product}
+              canDelete={materials.length === 0}
+              onEdit={() => manager.editProduct(product)}
+              onDelete={() => manager.archiveProduct(product)}
+            />
+            {#each materials as material (material.id)}
+              {@render materialRow(material)}
+            {/each}
+          {:else}
+            {@render empty()}
+          {/each}
         {:else}
-          <Table.Row>
-            <Table.Cell colspan={5} class="h-24 text-center text-muted-foreground">
-              {manager.searchTerm ? 'No materials match your search.' : 'No print materials yet.'}
-            </Table.Cell>
-          </Table.Row>
-        {/each}
+          {#each manager.results as material (material.id)}
+            {@render materialRow(material)}
+          {:else}
+            {@render empty()}
+          {/each}
+        {/if}
       </Table.Body>
     </Table.Root>
   </div>

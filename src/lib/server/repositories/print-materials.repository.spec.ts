@@ -7,13 +7,15 @@ import { PrintMaterialsRepository } from './print-materials.repository';
 describeWithDatabase('PrintMaterialsRepository', () => {
   const database = useTestDatabase('print_materials');
   let repository: PrintMaterialsRepository;
+  let productId: string;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    productId = (await database.insert.printFilamentProduct()).id;
     repository = new PrintMaterialsRepository(database.db);
   });
 
   function newMaterial(overrides: Parameters<typeof factory.printMaterial>[0] = {}) {
-    const { id: _id, ...material } = factory.printMaterial(overrides);
+    const { id: _id, ...material } = factory.printMaterial({ productId, ...overrides });
     return material;
   }
 
