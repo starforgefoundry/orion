@@ -3,6 +3,7 @@ import { BaseRepository } from '$lib/server/repositories/base.repository';
 import { SQUARE_CURRENCY, type SquareWebhook } from '$lib/server/utils/square';
 import { eq } from 'drizzle-orm';
 import type {
+  BusinessHours,
   BusinessHoursPeriod,
   CreateOrderRequest,
   CreatePaymentRequest,
@@ -24,7 +25,10 @@ export class SquareRepository extends BaseRepository {
 
   /** Replaces the weekly business hours that Square, Google and Apple show. */
   async updateLocationHours(locationId: string, periods: BusinessHoursPeriod[]) {
-    await this.square.locations.update({ locationId, location: { businessHours: { periods } } });
+    // Square refuses an empty list and needs null to clear the hours, which the SDK type omits:
+    // https://developer.squareup.com/docs/locations-api
+    const businessHours = (periods.length > 0 ? { periods } : null) as BusinessHours;
+    await this.square.locations.update({ locationId, location: { businessHours } });
   }
 
   async getCatalog() {
