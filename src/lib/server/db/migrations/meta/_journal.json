@@ -134,6 +134,13 @@
       "when": 1798698619984,
       "tag": "0018_payment_charge",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798702074682,
+      "tag": "0019_makerspace_email_templates",
+      "breakpoints": true
     }
   ]
 }

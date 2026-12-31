@@ -29,7 +29,7 @@ describe(calendarLinks.name, () => {
     expect(url.searchParams.get('text')).toBe('Intro to Welding');
     expect(url.searchParams.get('dates')).toBe('20261014T233000Z/20261015T013000Z');
     expect(url.searchParams.get('details')).toBe('Class: Intro to Welding\nBooked by: Ada');
-    expect(url.searchParams.get('location')).toBe('Starforge Foundry');
+    expect(url.searchParams.get('location')).toBe('Starforge Makerspace');
   });
 
   it('builds an ICS file in the space time zone', () => {

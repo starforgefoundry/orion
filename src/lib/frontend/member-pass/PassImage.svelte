@@ -1,6 +1,7 @@
 <script lang="ts">
   import logo from '$lib/assets/starforge-mark-dark.svg';
   import { renderQrSvg } from '$lib/frontend/qr-code';
+  import { SPACE_NAME } from '$lib/utils/space';
   import { PASS_COLORS } from './pass-image';
 
   let { name, passUrl, label }: { name: string; passUrl: string; label: string } = $props();
@@ -15,7 +16,7 @@
   <div class="flex items-center gap-3 border-b border-white/10 px-5 py-4">
     <img src={logo} alt="" class="size-10 shrink-0 object-contain" />
     <div class="min-w-0">
-      <p class="truncate font-semibold">Starforge Foundry</p>
+      <p class="truncate font-semibold">{SPACE_NAME}</p>
       <p class="text-xs font-semibold tracking-widest uppercase" style:color={PASS_COLORS.gold}>
         {label}
       </p>

@@ -9,6 +9,7 @@ import { sendTemplate, type EmailRepositories } from '$lib/server/utils/email';
 import { SENDERS } from '$lib/server/utils/email-templates/senders';
 import { onboardingUrl, passLinks } from '$lib/server/utils/member-links';
 import type { EmailTemplateKey } from '$lib/utils/email-templates';
+import { SPACE_NAME } from '$lib/utils/space';
 
 const DAY_PASS_TEMPLATE: EmailTemplateKey = 'day_pass';
 const GUEST_PASS_TEMPLATE: EmailTemplateKey = 'guest_pass';
@@ -24,12 +25,10 @@ const ONBOARDING_TEMPLATE: Record<MemberEmailTrigger, OnboardingTemplate> = {
 };
 
 const ONBOARDING_INTRO: Record<MemberEmailTrigger, string> = {
-  [MEMBER_EMAIL_TRIGGER.SUBSCRIPTION]: 'Thanks for becoming a member of Starforge Foundry!',
-  [MEMBER_EMAIL_TRIGGER.ORGANIZATION]:
-    'Your organization has given you access to Starforge Foundry.',
-  [MEMBER_EMAIL_TRIGGER.DAY_PASS]: 'Thanks for picking up a day pass at Starforge Foundry!',
-  [MEMBER_EMAIL_TRIGGER.MANUAL]:
-    'Thanks for being a member of Starforge Foundry! Check-in now uses a digital member pass.',
+  [MEMBER_EMAIL_TRIGGER.SUBSCRIPTION]: `Thanks for becoming a member of ${SPACE_NAME}!`,
+  [MEMBER_EMAIL_TRIGGER.ORGANIZATION]: `Your organization has given you access to ${SPACE_NAME}.`,
+  [MEMBER_EMAIL_TRIGGER.DAY_PASS]: `Thanks for picking up a day pass at ${SPACE_NAME}!`,
+  [MEMBER_EMAIL_TRIGGER.MANUAL]: `Thanks for being a member of ${SPACE_NAME}! Check-in now uses a digital member pass.`,
   [MEMBER_EMAIL_TRIGGER.SELF_SERVICE]: 'Here is the member pass link you asked for.',
 };
 

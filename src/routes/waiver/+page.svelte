@@ -9,7 +9,7 @@
   import TextInput from '$lib/frontend/components/form/TextInput.svelte';
   import { enhanceWithToast } from '$lib/frontend/form-submit';
   import { submitWaiverForm } from '$lib/remotes/endpoints/waiver.remote';
-  import { SPACE_EMAIL } from '$lib/utils/space';
+  import { SPACE_EMAIL, SPACE_NAME } from '$lib/utils/space';
 
   const CONTACT_EMAIL = SPACE_EMAIL.CONTACT;
 
@@ -28,7 +28,7 @@
     <div>
       <h1 class="text-2xl font-semibold">Liability Waiver</h1>
       <p class="text-sm text-muted-foreground">
-        Read and sign before using the Starforge Foundry facilities.
+        Read and sign before using the {SPACE_NAME} facilities.
       </p>
     </div>
   </header>

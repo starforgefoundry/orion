@@ -1,5 +1,6 @@
 import logo from '$lib/assets/starforge-mark-dark.svg';
 import { makeQr } from '$lib/frontend/qr-code';
+import { SPACE_NAME } from '$lib/utils/space';
 
 const IMAGE_TYPE = 'image/png';
 
@@ -30,7 +31,6 @@ const FONTS = {
   name: '700 52px system-ui, sans-serif',
 };
 
-const TITLE = 'Starforge Foundry';
 const LABEL_LETTER_SPACING = '4px';
 
 function loadImage(src: string) {
@@ -97,7 +97,7 @@ export async function renderPassImage(qrValue: string, name: string, label: stri
   context.textBaseline = 'alphabetic';
   context.fillStyle = PASS_COLORS.white;
   context.font = FONTS.title;
-  context.fillText(TITLE, textX, headerHeight / 2 - 4);
+  context.fillText(SPACE_NAME, textX, headerHeight / 2 - 4);
   context.fillStyle = PASS_COLORS.gold;
   context.font = FONTS.label;
   context.letterSpacing = LABEL_LETTER_SPACING;

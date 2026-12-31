@@ -7,7 +7,7 @@ export function spaceDate(now: DateTime) {
   return now.setZone(SPACE_ZONE).toISODate()!;
 }
 
-export const SPACE_NAME = 'Starforge Foundry';
+export const SPACE_NAME = 'Starforge Makerspace';
 export const SPACE_DOMAIN = 'starforgefoundry.com';
 
 export const SPACE_EMAIL = {

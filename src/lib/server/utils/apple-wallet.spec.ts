@@ -56,7 +56,7 @@ describe('applePassJson', () => {
       passTypeIdentifier: 'pass.com.starforgefoundry.member',
       teamIdentifier: 'ABCDE12345',
       serialNumber: 'member-1',
-      organizationName: 'Starforge Foundry',
+      organizationName: 'Starforge Makerspace',
       storeCard: {
         headerFields: [{ key: 'kind', label: 'Pass', value: 'Membership' }],
         secondaryFields: [
@@ -80,7 +80,7 @@ describe('applePassJson', () => {
     expect(json).not.toHaveProperty('storeCard');
     expect(json).toMatchObject({
       serialNumber: 'class-token-def',
-      description: 'Starforge Foundry Class Pass',
+      description: 'Starforge Makerspace Class Pass',
       relevantDate: CLASS_STARTS_AT.toISO(),
       expirationDate: CLASS_STARTS_AT.plus({ hours: 2 }).toISO(),
       eventTicket: {

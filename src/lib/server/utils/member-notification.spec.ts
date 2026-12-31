@@ -37,13 +37,13 @@ describe(sendOnboarding.name, () => {
       repos,
       'sam@example.com',
       {
-        from: 'Starforge Foundry <contact@starforgefoundry.com>',
+        from: 'Starforge Makerspace <contact@starforgefoundry.com>',
         replyTo: 'contact@starforgefoundry.com',
       },
       'member_welcome',
       {
         memberName: 'Sam <Smith>',
-        introMessage: 'Thanks for picking up a day pass at Starforge Foundry!',
+        introMessage: 'Thanks for picking up a day pass at Starforge Makerspace!',
         onboardingUrl: 'https://orion.example.com/member/onboard/onboarding-abc',
       },
     );
@@ -90,7 +90,7 @@ describe(sendDayPass.name, () => {
       repos,
       'sam@example.com',
       {
-        from: 'Starforge Foundry <contact@starforgefoundry.com>',
+        from: 'Starforge Makerspace <contact@starforgefoundry.com>',
         replyTo: 'contact@starforgefoundry.com',
       },
       'day_pass',

@@ -3,12 +3,12 @@ import { signGoogleJwt } from '$lib/server/utils/google-auth';
 import { passUrl } from '$lib/server/utils/member-links';
 import { hexColor, PASS_BRAND } from '$lib/server/utils/pass-brand';
 import type { PassDetails } from '$lib/server/utils/pass-details';
+import { SPACE_NAME } from '$lib/utils/space';
 
 export const GOOGLE_WALLET_SAVE_URL = 'https://pay.google.com/gp/v/save';
 const JWT_AUDIENCE = 'google';
 const JWT_TYPE = 'savetowallet';
 const PASS_LANGUAGE = 'en-US';
-const PASS_TITLE = 'Starforge Foundry';
 const PASS_BACKGROUND_COLOR = hexColor(PASS_BRAND.navy);
 const PASS_LOGO_PATH = '/logo.png';
 const PASS_HERO_PATH = '/wallet/pass-hero.jpg';
@@ -74,7 +74,7 @@ export function googleWalletClaims(
           id: `${config.issuerId}.${pass.serial}`,
           classId,
           state: OBJECT_STATE_ACTIVE,
-          cardTitle: localized(PASS_TITLE),
+          cardTitle: localized(SPACE_NAME),
           header: localized(pass.holderName),
           subheader: localized(pass.title),
           validTimeInterval: pass.expiresAt && { end: { date: pass.expiresAt.toISO() } },

@@ -1,4 +1,5 @@
 import type { EnumValue } from './enum.ts';
+import { SPACE_NAME } from './space.ts';
 
 export const EMAIL_TEMPLATE_GROUP = {
   PRINTING: 'printing',
@@ -64,7 +65,7 @@ const ONBOARDING_VARIABLES = {
   memberName: { description: 'Name of the member', example: 'Jane Doe' },
   introMessage: {
     description: 'Opening line, which depends on how the member joined',
-    example: 'Thanks for becoming a member of Starforge Foundry!',
+    example: `Thanks for becoming a member of ${SPACE_NAME}!`,
   },
   onboardingUrl: {
     description: 'Link to sign the waiver and add the pass',

@@ -9,6 +9,7 @@ import STRIP from '$lib/assets/wallet/strip.png?inline';
 import STRIP_2X from '$lib/assets/wallet/strip@2x.png?inline';
 import STRIP_3X from '$lib/assets/wallet/strip@3x.png?inline';
 import { PASS_KIND } from '$lib/utils/member-enums';
+import { SPACE_NAME } from '$lib/utils/space';
 import { decodeDataUrl } from '$lib/server/utils/data-url';
 import { passUrl } from '$lib/server/utils/member-links';
 import { PASS_BRAND } from '$lib/server/utils/pass-brand';
@@ -17,7 +18,6 @@ import { PKPass } from 'passkit-generator';
 
 export const APPLE_PASS_CONTENT_TYPE = 'application/vnd.apple.pkpass';
 const PASS_FORMAT_VERSION = 1;
-const ORGANIZATION_NAME = 'Starforge Foundry';
 const PASS_STYLE_STORE_CARD = 'storeCard';
 const PASS_STYLE_EVENT_TICKET = 'eventTicket';
 const BACKGROUND_COLOR = `rgb(${PASS_BRAND.navy.join(', ')})`;
@@ -91,9 +91,9 @@ export function applePassJson(pass: PassDetails, config: AppleWalletConfig) {
     passTypeIdentifier: config.passTypeId,
     teamIdentifier: config.teamId,
     serialNumber: pass.serial,
-    organizationName: ORGANIZATION_NAME,
-    description: `${ORGANIZATION_NAME} ${pass.title}`,
-    logoText: ORGANIZATION_NAME,
+    organizationName: SPACE_NAME,
+    description: `${SPACE_NAME} ${pass.title}`,
+    logoText: SPACE_NAME,
     backgroundColor: BACKGROUND_COLOR,
     foregroundColor: FOREGROUND_COLOR,
     labelColor: LABEL_COLOR,

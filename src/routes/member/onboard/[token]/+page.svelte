@@ -7,7 +7,7 @@
   import PassCard from '$lib/frontend/member-pass/PassCard.svelte';
   import { getOnboarding } from '$lib/remotes/endpoints/onboarding.remote';
   import OnboardingWaiverForm from './OnboardingWaiverForm.svelte';
-  import { SPACE_EMAIL } from '$lib/utils/space';
+  import { SPACE_EMAIL, SPACE_NAME } from '$lib/utils/space';
 
   const CONTACT_EMAIL = SPACE_EMAIL.CONTACT;
   const PASS_INSTRUCTIONS =
@@ -39,7 +39,7 @@
         <h1 class="text-2xl font-semibold sm:text-3xl">
           Welcome{onboarding ? `, ${onboarding.name}` : ''}!
         </h1>
-        <p class="text-sm text-white/80">Set up your Starforge Foundry access.</p>
+        <p class="text-sm text-white/80">Set up your {SPACE_NAME} access.</p>
       </div>
     </div>
   </div>
