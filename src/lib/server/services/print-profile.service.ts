@@ -9,7 +9,7 @@ import {
   BUNDLE_NAME,
   filamentProfiles,
   filamentTypeOf,
-  presetContent,
+  hostedPresets,
   presetNameFor,
 } from '$lib/server/utils/print-profiles';
 import { PRESET_KIND } from '$lib/utils/print-farm';
@@ -41,16 +41,11 @@ export class PrintProfileService extends BaseService {
 
   /** The bundle and its hash, which changes with a preset or a sale price. */
   async getBundle(): Promise<{ bundle: Schemas['Bundle']; etag: string }> {
-    const [profiles, products] = await Promise.all([
-      this.printProfileRepository.getAll(),
+    const [presets, products] = await Promise.all([
+      hostedPresets(this),
       this.printProductRepository.getAll(),
     ]);
-    const filaments = filamentProfiles(profiles);
-    const shown = [
-      ...profiles.filter((profile) => profile.kind !== PRESET_KIND.FILAMENT),
-      ...filaments,
-    ];
-    const prices = await this.printProductRepository.getPrices(products.map(({ id }) => id));
+    const filaments = filamentProfiles(presets);
     const bundle: Schemas['Bundle'] = {
       bundle_id: BUNDLE_ID,
       name: BUNDLE_NAME,
@@ -65,15 +60,12 @@ export class PrintProfileService extends BaseService {
             filament_type: published && filamentTypeOf(published),
           };
         }),
-      presets: shown.map((profile) => ({
-        kind: profile.kind,
-        name: profile.name,
-        printer_model: profile.printerModel,
-        material_id: profile.material?.id,
-        content: presetContent(
-          profile,
-          profile.material ? prices.get(profile.material.productId) : undefined,
-        ),
+      presets: presets.map(({ kind, name, printerModel, material, content }) => ({
+        kind,
+        name,
+        printer_model: printerModel,
+        material_id: material?.id,
+        content,
       })),
     };
     const hash = createHash('sha256').update(JSON.stringify(bundle)).digest('hex');

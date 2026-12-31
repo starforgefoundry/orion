@@ -75,6 +75,11 @@ export function toPluginMaterial(
   };
 }
 
+/** The name of a hosted preset in OrcaSlicer and in its files. */
+export function localPresetName(name: string) {
+  return `_local/${BUNDLE_ID}/${name}`;
+}
+
 export type FilamentMatch = { exact: PrintMaterial | null; choices: PrintMaterial[] };
 
 /**
@@ -89,7 +94,7 @@ export function matchFilament(
   const ofModel = profiles.filter((profile) => profile.printerModel === printerModel);
   const exact = ofModel.find(
     ({ name, material }) =>
-      filament.presetName === `_local/${BUNDLE_ID}/${name}` &&
+      filament.presetName === localPresetName(name) &&
       filament.colorHex === material.colorHex.toUpperCase(),
   );
   if (exact) return { exact: exact.material, choices: [] };
@@ -153,7 +158,7 @@ function farmSettings(profile: HostedProfile, prices: ProductPrices | undefined)
 }
 
 /** The complete preset file, as OrcaSlicer reads it. */
-export function presetContent(profile: HostedProfile, prices: ProductPrices | undefined) {
+function presetContent(profile: HostedProfile, prices: ProductPrices | undefined) {
   const { kind, name } = profile;
   return {
     ...profile.settings,
@@ -166,6 +171,23 @@ export function presetContent(profile: HostedProfile, prices: ProductPrices | un
     [SETTINGS_ID_KEY[kind]]: kind === PRESET_KIND.FILAMENT ? [name] : name,
     version: PRESET_VERSION,
   };
+}
+
+export type HostedPreset = HostedProfile & { content: ReturnType<typeof presetContent> };
+
+/** The presets that OrcaSlicer gets from Orion, through the plugin and through Autoplate. */
+export async function hostedPresets(repos: ServiceRepositories): Promise<HostedPreset[]> {
+  const profiles = await repos.printProfileRepository.getAll();
+  const filaments = filamentProfiles(profiles);
+  const prices = await repos.printProductRepository.getPrices([
+    ...new Set(filaments.map(({ product }) => product.id)),
+  ]);
+  return [...profiles.filter(({ kind }) => kind !== PRESET_KIND.FILAMENT), ...filaments].map(
+    (profile) => ({
+      ...profile,
+      content: presetContent(profile, prices.get(profile.product?.id ?? '')),
+    }),
+  );
 }
 
 /** A new color gets the published settings of its product. */

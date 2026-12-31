@@ -6,6 +6,7 @@
   import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
   import * as Sidebar from '$lib/components/ui/sidebar';
   import { useSidebar } from '$lib/components/ui/sidebar';
+  import { getFarmSettings } from '$lib/remotes/endpoints/farm-settings.remote';
   import IconButton from '$lib/frontend/components/IconButton.svelte';
   import { currentUser } from './current-user.svelte';
   import { StaffNav, type NavArea } from './staff-nav.svelte';
@@ -23,7 +24,9 @@
 
   const SETTINGS_HREF = '/staff/settings';
 
-  const NAV_AREAS: NavArea[] = [
+  const farmEnabled = $derived(getFarmSettings().current?.enabled ?? false);
+
+  const navAreas = $derived<NavArea[]>([
     {
       title: 'Space',
       icon: ClockIcon,
@@ -37,8 +40,9 @@
       icon: PrinterIcon,
       pages: [
         { href: '/staff/print_requests/queue', title: 'Request Queue' },
+        ...(farmEnabled ? [{ href: '/staff/print_requests/farm', title: 'Farm' }] : []),
         { href: '/staff/print_requests/materials', title: 'Print Materials' },
-        { href: '/staff/print_requests/scan', title: 'Scan AMS' },
+        ...(farmEnabled ? [] : [{ href: '/staff/print_requests/scan', title: 'Scan AMS' }]),
       ],
     },
     {
@@ -80,12 +84,20 @@
         { href: '/staff/organizations', title: 'Organizations' },
       ],
     },
-  ];
+  ]);
 
   const sidebar = useSidebar();
   const user = currentUser();
-  const nav = new StaffNav(NAV_AREAS, () => page.url.pathname);
+  const nav = new StaffNav(
+    () => navAreas,
+    () => page.url.pathname,
+  );
   const iconOnly = $derived(sidebar.state === 'collapsed' && !sidebar.isMobile);
+
+  // The farm page joins its area after the first navigation, when the settings arrive.
+  $effect(() => {
+    if (farmEnabled) nav.expandActiveArea();
+  });
 
   afterNavigate(() => {
     sidebar.setOpenMobile(false);

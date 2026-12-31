@@ -1,6 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
 import { DateTime } from 'luxon';
 import postgres from 'postgres';
 // Relative imports: SvelteKit's $lib alias is not available to Node scripts.
@@ -20,10 +18,8 @@ import {
   buildBill,
   PAYMENT_STATUS,
   PAYMENT_TYPE,
-  type Bill,
   type BillingLineItem,
   type PaymentStatus,
-  type PaymentType,
 } from '../src/lib/utils/billing.ts';
 import {
   CAR_BAY_CUSTOMER_TYPE,
@@ -38,6 +34,15 @@ import {
 import { CLASS_BOOKING_STATUS, CLASS_INSTANCE_STATUS } from '../src/lib/utils/classes.ts';
 import { printBill, type PrintPricing } from '../src/lib/utils/print-pricing.ts';
 import { PRINT_REQUEST_STATUS, type PrintRequestStatus } from '../src/lib/utils/print-request.ts';
+import { createFarmSchema } from '../src/lib/server/db/create-farm-schema.ts';
+import { seedFarm, seedProducts } from './seed-farm.ts';
+import {
+  daysAgo,
+  insertPayment,
+  writeStorageFile,
+  type SeedPayment,
+  type Transaction,
+} from './seed-utils.ts';
 
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set');
 
@@ -48,7 +53,6 @@ if (!LOCAL_HOSTS.includes(databaseHost)) {
 }
 
 const DEV_USER_EMAIL = process.env.DEV_LOGIN_EMAIL || 'dev@starforgefoundry.com';
-const STORAGE_DIR = resolve(process.env.STORAGE_DIR || 'storage');
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 const SQUARE_SANDBOX_HOST = 'squareupsandbox.com';
 const PRINT_PRICING: PrintPricing = { additionalBuildPlatePrice: 300, memberDiscountPercent: 10 };
@@ -56,57 +60,12 @@ const CAR_BAY_RULES = new CarBayRules(DEFAULT_CAR_BAY_POLICY);
 
 const sql = postgres(process.env.DATABASE_URL, { max: 1, onnotice: () => {} });
 
-type Transaction = postgres.TransactionSql;
-
-function daysAgo(days: number) {
-  return DateTime.now().minus({ days }).toISO();
-}
-
 function isoDate(offsetDays: number) {
   return spaceDate(DateTime.now().plus({ days: offsetDays }));
 }
 
 function pick<T>(items: readonly T[], index: number) {
   return items[index % items.length];
-}
-
-async function writeStorageFile(key: string, contents: string) {
-  const path = resolve(STORAGE_DIR, key);
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, contents);
-  return key;
-}
-
-type SeedPayment = {
-  id?: string;
-  type: PaymentType;
-  status: PaymentStatus;
-  customerName: string;
-  customerEmail: string;
-  bill: Pick<Bill, 'lineItems' | 'discounts' | 'total'>;
-  issuedDaysAgo: number;
-  organizationId?: string | null;
-  /** Only payments from before Orion billing have a stored Square invoice link. */
-  paymentUrl?: string | null;
-  squareInvoiceId?: string | null;
-};
-
-const PAID_STATUSES: PaymentStatus[] = [PAYMENT_STATUS.PAID, PAYMENT_STATUS.REFUNDED];
-
-async function insertPayment(tx: Transaction, payment: SeedPayment) {
-  const id = payment.id ?? randomUUID();
-  const paid = PAID_STATUSES.includes(payment.status);
-
-  await tx`
-    INSERT INTO payment (id, type, status, issued_date, payment_date, refunded_date, customer_name,
-      customer_email, line_items, discounts, total, organization_id, payment_url, square_invoice_id)
-    VALUES (${id}, ${payment.type}, ${payment.status}, ${daysAgo(payment.issuedDaysAgo)},
-      ${paid ? daysAgo(payment.issuedDaysAgo - 0.5) : null},
-      ${payment.status === PAYMENT_STATUS.REFUNDED ? daysAgo(0) : null}, ${payment.customerName},
-      ${payment.customerEmail}, ${tx.json(payment.bill.lineItems)}, ${tx.json(payment.bill.discounts)},
-      ${payment.bill.total}, ${payment.organizationId ?? null}, ${payment.paymentUrl ?? null},
-      ${payment.squareInvoiceId ?? null})`;
-  return id;
 }
 
 function itemBill(name: string, quantity: number, unitAmount: number) {
@@ -482,14 +441,17 @@ async function seedUsers(tx: Transaction) {
 }
 
 async function seedPrintMaterials(tx: Transaction) {
+  const products = await seedProducts(tx);
   for (const m of materials) {
     await tx`
-      INSERT INTO print_material (id, available, archived, tag_id, filament_id, vendor, material_type, color_name, color_hex)
-      VALUES (${m.id}, ${m.available}, false, ${m.tagId}, ${m.filamentId}, ${BAMBU_VENDOR}, ${m.type}, ${m.color}, ${m.hex})`;
+      INSERT INTO print_material (id, available, archived, tag_id, filament_id, vendor, material_type, color_name, color_hex, product_id)
+      VALUES (${m.id}, ${m.available}, false, ${m.tagId}, ${m.filamentId}, ${BAMBU_VENDOR}, ${m.type}, ${m.color}, ${m.hex},
+        ${products.get(m.type)!})`;
   }
   await tx`
-    INSERT INTO print_material (id, available, archived, filament_id, vendor, material_type, color_name, color_hex)
-    VALUES (${randomUUID()}, false, true, 'GFA05', ${BAMBU_VENDOR}, 'PLA Silk', 'Gold', '#F4A925')`;
+    INSERT INTO print_material (id, available, archived, filament_id, vendor, material_type, color_name, color_hex, product_id)
+    VALUES (${randomUUID()}, false, true, 'GFA05', ${BAMBU_VENDOR}, 'PLA Silk', 'Gold', '#F4A925',
+      ${products.get('PLA Silk')!})`;
 }
 
 async function seedSettings(tx: Transaction) {
@@ -504,7 +466,8 @@ async function seedSettings(tx: Transaction) {
         discordWebhookUrl: '',
       })}),
       ('printRequestSquare', ${tx.json({ locationId: await sandboxLocationId() })}),
-      ('printPricing', ${tx.json(PRINT_PRICING)})`;
+      ('printPricing', ${tx.json(PRINT_PRICING)}),
+      ('farm', ${tx.json({ enabled: true })})`;
 }
 
 async function seedOrganizations(tx: Transaction) {
@@ -958,13 +921,16 @@ function printCustomerViews() {
 }
 
 async function seed() {
+  await createFarmSchema(sql);
   await sql.begin(async (tx) => {
     await tx`
       TRUNCATE "user", print_request, print_request_file, print_request_comment,
         print_request_comment_file, payment, print_material, settings, billing_code,
         organization, organization_charge, inventory_item, purchase_list, member, waiver,
         member_subscription, day_pass, organization_member, visit, member_email,
-        class_catalog, class_instance, class_booking, car_bay_booking, car_bay_overrun, car_bay_closure
+        class_catalog, class_instance, class_booking, car_bay_booking, car_bay_overrun, car_bay_closure,
+        print_filament_product, print_plate_file, staff_print_budget, device_grant, device_code_miss,
+        api_token, farm.job, farm.outbox
       CASCADE`;
 
     await seedUsers(tx);
@@ -977,6 +943,7 @@ async function seed() {
     await seedMembers(tx);
     await seedClasses(tx);
     await seedCarBay(tx);
+    await seedFarm(tx, { pricing: PRINT_PRICING, staff: users.map((user) => user.email) });
   });
 }
 
@@ -984,6 +951,9 @@ try {
   await seed();
   console.log(`Seeded database. Dev login: ${DEV_USER_EMAIL}`);
   printCustomerViews();
+  console.log(
+    'With a local OrionFarm: start it again, clear the beds and set the automatic starts on.',
+  );
 } finally {
   await sql.end();
 }

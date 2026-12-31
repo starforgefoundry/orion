@@ -8,6 +8,7 @@ describe('ResendRepository.send', () => {
   function setup(response = new Response()) {
     const fetch = vi.fn<typeof globalThis.fetch>(async () => response);
     vi.stubGlobal('fetch', fetch);
+    vi.stubEnv('RESEND_API_KEY', 'key');
     return { fetch, repository: new ResendRepository() };
   }
 
@@ -24,6 +25,17 @@ describe('ResendRepository.send', () => {
       subject: 'Ready',
       html: '<b>Done</b>',
     });
+  });
+
+  it.each([undefined, ''])('makes no call when the key is %j', async (key) => {
+    const { fetch, repository } = setup();
+    vi.stubEnv('RESEND_API_KEY', key);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await repository.send(EMAIL);
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledOnce();
   });
 
   it('reports the Resend error message', async () => {

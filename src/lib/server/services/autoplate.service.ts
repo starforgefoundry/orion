@@ -8,7 +8,9 @@ import {
   type AutoplateConfig,
 } from '$lib/server/repositories/autoplate.repository';
 import { BaseService } from '$lib/server/services/base.service';
+import { toAutoplatePrinters } from '$lib/server/utils/autoplate-printers';
 import { forEachSettled, runInBackground } from '$lib/server/utils/background';
+import { hostedPresets } from '$lib/server/utils/print-profiles';
 import { notifyStaffOfPrintRequest } from '$lib/server/utils/print-request-notification';
 import { storedFileUrl } from '$lib/server/utils/storage';
 import {
@@ -198,7 +200,16 @@ export class AutoplateService extends BaseService {
         hex: material.colorHex,
         vendor: material.vendor,
       })),
+      printers: await this.hostedPrinters(new Set(materials.keys())),
     });
+  }
+
+  /** Undefined when Orion hosts no printer. Autoplate then uses the list in its settings. */
+  private async hostedPrinters(filamentIds: ReadonlySet<string>) {
+    const { enabled } = await this.settingsRepository.getSetting('farm');
+    if (!enabled) return;
+    const printers = toAutoplatePrinters(await hostedPresets(this), filamentIds);
+    return printers.length > 0 ? printers : undefined;
   }
 
   private async saveProjects(config: AutoplateConfig, printRequestId: string, job: Job) {

@@ -16,7 +16,7 @@
     "test": "npm run test:unit -- --run",
     "format": "prettier --write .",
     "lint": "prettier --check . && eslint .",
-    "autoplate:generate": "oazapfts --optimistic --include=job ../autoplate/server/openapi.json src/lib/server/autoplate/client.ts && prettier --write src/lib/server/autoplate/client.ts",
+    "autoplate:generate": "oazapfts --optimistic --useUnknown --include=job ../autoplate/server/openapi.json src/lib/server/autoplate/client.ts && prettier --write src/lib/server/autoplate/client.ts",
     "db:generate": "drizzle-kit generate && prettier --write src/lib/server/db/migrations/meta",
     "db:migrate": "node --env-file-if-exists=.env scripts/migrate.ts",
     "db:studio": "drizzle-kit studio",

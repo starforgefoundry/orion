@@ -26,7 +26,6 @@
   import { KanbanDrag, type KanbanColumn } from '$lib/frontend/kanban-drag.svelte';
   import { pollQuery } from '$lib/frontend/poll-query.svelte';
   import type { Snippet } from 'svelte';
-  import { untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
 
   type Props = {
@@ -58,7 +57,7 @@
   const hasMouse = new MediaQuery('pointer: fine');
 
   const drag = new KanbanDrag(
-    untrack(() => columns.map((column) => column.id)),
+    () => columns.map((column) => column.id),
     async (id, column) => {
       const item = items.find((candidate) => itemId(candidate) === id);
       if (item) await onMove(item, column);

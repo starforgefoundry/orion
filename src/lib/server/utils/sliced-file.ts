@@ -33,8 +33,8 @@ const MAX_INTEGER = 2 ** 31 - 1;
 const NO_BRIM = 'no_brim';
 const HEX_COLOR_LENGTH = '#RRGGBB'.length;
 
-/** The model ids of the slicer for the printers of the farm. */
-const PRINTER_MODELS: Record<string, string> = { C12: 'P1S', O1S: 'H2S' };
+/** The model ids of the slicer for the printers of the farm. The preferred model is first. */
+export const PRINTER_MODELS: Record<string, string> = { C12: 'P1S', O1S: 'H2S' };
 
 type XmlMetadata = { key: string; value: string };
 type XmlFilament = { id: string; used_g?: string };
