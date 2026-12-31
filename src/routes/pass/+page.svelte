@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
-  import logo from '$lib/assets/logo.png';
+  import StarforgeMark from '$lib/frontend/components/StarforgeMark.svelte';
   import FormField from '$lib/frontend/components/form/FormField.svelte';
   import TextInput from '$lib/frontend/components/form/TextInput.svelte';
   import { enhanceWithToast } from '$lib/frontend/form-submit';
@@ -21,7 +21,7 @@
 <div class="min-h-dvh bg-muted/40">
   <main class="mx-auto flex w-full max-w-md flex-col items-center gap-8 px-4 py-10">
     <header class="flex flex-col items-center gap-3 text-center">
-      <img src={logo} alt="Starforge" class="size-14" />
+      <StarforgeMark class="size-14" />
       <h1 class="text-2xl font-semibold">Get Your Member Pass</h1>
       <p class="text-sm text-muted-foreground">
         Lost your welcome email? Enter the email you signed up with and we'll send your pass link

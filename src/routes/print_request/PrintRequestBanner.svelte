@@ -1,6 +1,6 @@
 <script lang="ts">
   import banner from '$lib/assets/3dp-banner.jpeg';
-  import logo from '$lib/assets/logo.png';
+  import logo from '$lib/assets/starforge-mark-dark.svg';
 </script>
 
 <header class="relative h-48 w-full overflow-hidden sm:h-60">

@@ -1,4 +1,4 @@
-import logo from '$lib/assets/logo.png';
+import logo from '$lib/assets/starforge-mark-dark.svg';
 import { makeQr } from '$lib/frontend/qr-code';
 
 const IMAGE_TYPE = 'image/png';

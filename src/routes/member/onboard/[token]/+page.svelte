@@ -1,7 +1,7 @@
 <script lang="ts">
   import { page } from '$app/state';
   import banner from '$lib/assets/space-banner.jpg';
-  import logo from '$lib/assets/logo.png';
+  import logo from '$lib/assets/starforge-mark-dark.svg';
   import { Spinner } from '$lib/components/ui/spinner';
   import StepProgress from '$lib/frontend/components/StepProgress.svelte';
   import PassCard from '$lib/frontend/member-pass/PassCard.svelte';

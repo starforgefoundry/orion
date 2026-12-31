@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Button } from '$lib/components/ui/button';
-  import logo from '$lib/assets/logo.png';
+  import StarforgeMark from '$lib/frontend/components/StarforgeMark.svelte';
   import MailIcon from '@lucide/svelte/icons/mail';
   import QrCodeIcon from '@lucide/svelte/icons/qr-code';
   import KioskCameraView from './KioskCameraView.svelte';
@@ -22,7 +22,7 @@
   <KioskCameraView busy={checking} {covered} {onScan} />
 
   <div class="flex flex-col items-center justify-center gap-8 text-center">
-    <img src={logo} alt="Starforge" class="size-28" />
+    <StarforgeMark class="size-28" />
     <div class="flex flex-col gap-3">
       <h1 class="text-5xl font-semibold">Welcome to Starforge</h1>
       <p class="text-2xl text-muted-foreground">Hold your member pass QR code up to the camera.</p>

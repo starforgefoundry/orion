@@ -1,5 +1,5 @@
 <script lang="ts">
-  import logo from '$lib/assets/logo.png';
+  import logo from '$lib/assets/starforge-mark-dark.svg';
   import { renderQrSvg } from '$lib/frontend/qr-code';
   import { PASS_COLORS } from './pass-image';
 

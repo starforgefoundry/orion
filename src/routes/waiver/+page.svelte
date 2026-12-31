@@ -1,7 +1,7 @@
 <script lang="ts">
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
-  import logo from '$lib/assets/logo.png';
+  import StarforgeMark from '$lib/frontend/components/StarforgeMark.svelte';
   import SignaturePad from '$lib/frontend/components/SignaturePad.svelte';
   import WaiverAgreement from '$lib/frontend/components/WaiverAgreement.svelte';
   import FormField from '$lib/frontend/components/form/FormField.svelte';
@@ -24,7 +24,7 @@
 
 <div class="mx-auto flex w-full max-w-3xl flex-col gap-6 px-4 py-8">
   <header class="flex items-center gap-4">
-    <img src={logo} alt="Starforge" class="size-12 shrink-0" />
+    <StarforgeMark class="size-12 shrink-0" />
     <div>
       <h1 class="text-2xl font-semibold">Liability Waiver</h1>
       <p class="text-sm text-muted-foreground">
