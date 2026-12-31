@@ -93,7 +93,6 @@ export function applePassJson(pass: PassDetails, config: AppleWalletConfig) {
     serialNumber: pass.serial,
     organizationName: SPACE_NAME,
     description: `${SPACE_NAME} ${pass.title}`,
-    logoText: SPACE_NAME,
     backgroundColor: BACKGROUND_COLOR,
     foregroundColor: FOREGROUND_COLOR,
     labelColor: LABEL_COLOR,
