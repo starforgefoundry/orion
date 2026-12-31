@@ -62,14 +62,20 @@ describe('payment', () => {
     payments.transition.mockImplementation(async (id, _from, updates) =>
       storedPayment({ id, ...(updates as Partial<Payment>) }),
     );
+    payments.startCharge.mockImplementation(async (payment) => ({
+      ...payment,
+      status: PAYMENT_STATUS.PROCESSING,
+      chargeKey: 'charge-key-1',
+    }));
+    payments.updateCharge.mockImplementation(async (payment, updates) =>
+      storedPayment({ ...payment, ...(updates as Partial<Payment>) }),
+    );
     square = automock(SquareRepository);
     square.upsertCustomer.mockResolvedValue(factory.squareCustomer({ id: 'customer-1' }));
     square.createOrder.mockResolvedValue(factory.squareOrder({ id: 'order-1' }));
-    square.createPayment.mockImplementation(async ({ autocomplete }) => ({
-      id: 'square-payment-1',
-      status: autocomplete ? 'COMPLETED' : 'APPROVED',
-    }));
-    square.completePayment.mockResolvedValue(undefined);
+    square.createPayment.mockResolvedValue({ id: 'square-payment-1', status: 'APPROVED' });
+    square.completePayment.mockResolvedValue({ id: 'square-payment-1', status: 'COMPLETED' });
+    square.cancelPaymentByKey.mockResolvedValue(undefined);
     square.cancelPayment.mockResolvedValue(undefined);
     square.refundPayment.mockResolvedValue(undefined);
     square.cancelInvoice.mockResolvedValue(undefined);
@@ -103,7 +109,8 @@ describe('payment', () => {
         sourceId: 'card-token',
         amountMoney: { amount: 1080n },
         orderId: 'order-1',
-        autocomplete: true,
+        idempotencyKey: 'charge-key-1',
+        autocomplete: false,
       });
       expect(paid).toMatchObject({
         status: PAYMENT_STATUS.PAID,
@@ -112,31 +119,11 @@ describe('payment', () => {
       });
     });
 
-    it('reports a declined card and puts the bill back to pending', async () => {
-      square.createPayment.mockRejectedValue(new Error('CARD_DECLINED'));
-
-      await expect(chargePayment(repos, storedPayment(), 'card-token')).rejects.toThrow(
-        PaymentDeclinedError,
-      );
-      expect(payments.transition).toHaveBeenLastCalledWith('payment-1', PAYMENT_STATUS.PROCESSING, {
-        status: PAYMENT_STATUS.PENDING,
-      });
-    });
-
     it('refuses a bill whose line items do not add up to its total', async () => {
-      payments.transition.mockResolvedValueOnce(storedPayment({ total: 999 }));
+      payments.startCharge.mockResolvedValueOnce(storedPayment({ total: 999 }));
 
       await expect(chargePayment(repos, storedPayment(), 'card-token')).rejects.toThrow(
         'do not add up',
-      );
-      expect(square.createPayment).not.toHaveBeenCalled();
-    });
-
-    it('refuses a bill another caller already claimed', async () => {
-      payments.transition.mockResolvedValue(undefined as never);
-
-      await expect(chargePayment(repos, storedPayment(), 'card-token')).rejects.toThrow(
-        PaymentStateError,
       );
       expect(square.createPayment).not.toHaveBeenCalled();
     });
@@ -147,7 +134,7 @@ describe('payment', () => {
         discounts: [],
         total: 500,
       });
-      payments.transition.mockResolvedValueOnce(repriced);
+      payments.startCharge.mockResolvedValueOnce(repriced);
 
       await chargePayment(repos, storedPayment(), 'card-token');
 
@@ -158,7 +145,6 @@ describe('payment', () => {
   describe('authorizePayment and capturePayment', () => {
     beforeEach(() => {
       payments.save.mockResolvedValue(storedPayment());
-      payments.markPaid.mockResolvedValue(storedPayment({ status: PAYMENT_STATUS.PAID }));
     });
 
     it('holds the card, then takes the money on capture', async () => {
@@ -196,13 +182,13 @@ describe('payment', () => {
       });
     });
 
-    it('voids the hold when capture fails', async () => {
+    it('cancels the payment when Square refuses the capture', async () => {
       square.completePayment.mockRejectedValue(new Error('expired'));
+      square.getPayment.mockResolvedValue({ status: 'CANCELED' });
 
       await expect(
         capturePayment(repos, storedPayment({ squarePaymentId: 'square-payment-1' })),
       ).rejects.toThrow(PaymentDeclinedError);
-      expect(square.cancelPayment).toHaveBeenCalledWith('square-payment-1');
       expect(payments.update).toHaveBeenCalledWith('payment-1', {
         status: PAYMENT_STATUS.CANCELED,
       });

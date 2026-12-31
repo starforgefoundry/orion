@@ -6,6 +6,7 @@ import { carBayService } from '$lib/server/services/car-bay.service';
 import { classService } from '$lib/server/services/class.service';
 import { fileRetentionService } from '$lib/server/services/file-retention.service';
 import { hoursService } from '$lib/server/services/hours.service';
+import { paymentService } from '$lib/server/services/payment.service';
 import { serviceService } from '$lib/server/services/service.service';
 import { settingsService } from '$lib/server/services/settings.service';
 import { NEW_MEMBER_ONBOARDING, squareService } from '$lib/server/services/square.service';
@@ -18,6 +19,7 @@ import { handle as authenticationHandle } from '$lib/server/auth/auth';
 
 const REMINDER_INTERVAL_MS = 5 * 60 * 1000;
 const AUTOPLATE_INTERVAL_MS = 3 * 1000;
+const CHARGE_CHECK_INTERVAL_MS = 60 * 1000;
 const NIGHTLY_SYNC_HOUR = 3;
 const HOURS_SYNC_HOUR = 0;
 const FILE_CLEANUP_HOUR = 4;
@@ -39,6 +41,9 @@ export const init: ServerInit = () => {
   runEvery(REMINDER_INTERVAL_MS, 'send car bay reminders', () => carBayService.sendDueReminders());
   runEvery(REMINDER_INTERVAL_MS, 'send class reminders', () => classService.sendDueReminders());
   runEvery(REMINDER_INTERVAL_MS, 'send service reminders', () => serviceService.sendDueReminders());
+  runEvery(CHARGE_CHECK_INTERVAL_MS, 'finish stopped charges', () =>
+    paymentService.endStoppedCharges(),
+  );
 
   if (dev) return;
   // Square shows one week and the hours calendar 60 days, so each new day moves both forward.

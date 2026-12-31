@@ -136,6 +136,8 @@
               <Button href={payment.invoiceUrl} target="_blank">Pay Invoice</Button>
             {:else if payment.status === PAYMENT_STATUS.PENDING}
               <CardCheckout total={payment.total} onPay={(sourceId) => manager.pay(sourceId)} />
+            {:else if payment.status === PAYMENT_STATUS.PROCESSING}
+              <p class="text-sm text-muted-foreground">Payment in process</p>
             {/if}
           </div>
         {/if}

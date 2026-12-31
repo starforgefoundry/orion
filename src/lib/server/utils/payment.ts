@@ -1,4 +1,3 @@
-import type { EnumValue } from '$lib/utils/enum';
 import type { Payment } from '$lib/server/db/schema';
 import {
   PaymentError,
@@ -10,6 +9,7 @@ import type { SettingsRepository } from '$lib/server/repositories/settings.repos
 import type { SquareRepository } from '$lib/server/repositories/square.repository';
 import { SQUARE_CURRENCY, SQUARE_PAYMENT_STATUS, squareOrderLines } from '$lib/server/utils/square';
 import { lineItemsTotal, PAYMENT_STATUS } from '$lib/utils/billing';
+import { runInBackground } from '$lib/server/utils/background';
 import { DateTime } from 'luxon';
 
 export class PaymentDeclinedError extends PaymentError {
@@ -18,16 +18,30 @@ export class PaymentDeclinedError extends PaymentError {
   }
 }
 
-/** A hold leaves the money on the card until `capture`; a charge takes it straight away. */
+/** The bill stays `processing` until Square answers. */
+export class PaymentUnknownError extends PaymentError {
+  constructor(options?: ErrorOptions) {
+    super(
+      'Square did not confirm your payment yet. Do not pay again. Check this page in a few minutes.',
+      options,
+    );
+  }
+}
+
 const REFUND_KEY_PREFIX = 'refund-';
 const PAYMENT_CHANGED_MESSAGE = 'This payment changed while it was being canceled. Try again.';
 
-const CHARGE_MODE = {
-  HOLD: { autocomplete: false, expectedStatus: SQUARE_PAYMENT_STATUS.APPROVED },
-  CHARGE: { autocomplete: true, expectedStatus: SQUARE_PAYMENT_STATUS.COMPLETED },
-} as const;
-
-type ChargeMode = EnumValue<typeof CHARGE_MODE>;
+const CHARGING_MESSAGE = 'A card is being charged for this payment. Try again in a few minutes.';
+/** Square releases a hold by itself after this time, also when Orion never got its payment ID. */
+const HOLD_DURATION = 'PT1H';
+const RELEASE_HOLD = 'release a card hold';
+const NO_CHARGE = {
+  status: PAYMENT_STATUS.PENDING,
+  chargeKey: null,
+  chargeStartedAt: null,
+  squareOrderId: null,
+  squarePaymentId: null,
+};
 
 function discountTotal(payment: Pick<Payment, 'discounts'>) {
   return payment.discounts.reduce((total, discount) => total + discount.amount, 0);
@@ -75,7 +89,9 @@ export async function authorizePayment(
   });
   if (created.status === PAYMENT_STATUS.PAID) return created;
 
-  const ids = await chargeCard(repos, created, sourceId, CHARGE_MODE.HOLD).catch(async (error) => {
+  const key = crypto.randomUUID();
+  const ids = await holdCard(repos, created, key, sourceId).catch(async (error) => {
+    runInBackground(repos.squareRepository.cancelPaymentByKey(key), RELEASE_HOLD);
     await repos.paymentRepository.update(created.id, { status: PAYMENT_STATUS.CANCELED });
     throw error;
   });
@@ -84,13 +100,16 @@ export async function authorizePayment(
 
 export async function capturePayment(repos: PaymentRepositories, payment: Payment) {
   if (!payment.squarePaymentId) return payment;
-  try {
-    await repos.squareRepository.completePayment(payment.squarePaymentId);
-  } catch (error) {
-    await voidPayment(repos, payment);
-    throw new PaymentDeclinedError({ cause: error });
+  const started = await repos.paymentRepository.startCharge(payment);
+  const ended = await endCharge(repos, started).catch((error) => {
+    console.error(`No result yet for the charge of payment ${payment.id}:`, error);
+    return started;
+  });
+  if (ended.status === PAYMENT_STATUS.PENDING) {
+    await repos.paymentRepository.update(payment.id, { status: PAYMENT_STATUS.CANCELED });
+    throw new PaymentDeclinedError();
   }
-  return (await repos.paymentRepository.markPaid(payment.id)) ?? payment;
+  return ended;
 }
 
 export async function voidPayment(repos: PaymentRepositories, payment: Payment) {
@@ -100,32 +119,71 @@ export async function voidPayment(repos: PaymentRepositories, payment: Payment) 
   return await repos.paymentRepository.update(payment.id, { status: PAYMENT_STATUS.CANCELED });
 }
 
-/** Charges the card for a payment the customer was asked to pay. */
+/**
+ * Charges the card for a payment the customer was asked to pay. The card is held first, and only the
+ * hold with the stored payment ID is captured. So a lost answer cannot take the money two times.
+ */
 export async function chargePayment(
   repos: PaymentRepositories,
   payment: Payment,
   sourceId: string,
 ) {
-  const claimed = await repos.paymentRepository.transition(payment.id, PAYMENT_STATUS.PENDING, {
-    status: PAYMENT_STATUS.PROCESSING,
-  });
-  if (!claimed) throw new PaymentStateError('This payment is not waiting to be paid');
-
-  let ids: Awaited<ReturnType<typeof chargeCard>>;
-  try {
-    ids = await chargeCard(repos, claimed, sourceId, CHARGE_MODE.CHARGE);
-  } catch (error) {
-    await repos.paymentRepository.transition(claimed.id, PAYMENT_STATUS.PROCESSING, {
-      status: PAYMENT_STATUS.PENDING,
+  const started = await repos.paymentRepository.startCharge(payment);
+  const ids = await holdCard(repos, started, started.chargeKey!, sourceId).catch(async (error) => {
+    await endCharge(repos, started).catch((cause) => {
+      console.error(`Could not release the card for payment ${payment.id}:`, cause);
     });
     throw error;
+  });
+
+  const held = await repos.paymentRepository.updateCharge(started, ids);
+  if (!held) {
+    runInBackground(repos.squareRepository.cancelPayment(ids.squarePaymentId), RELEASE_HOLD);
+    throw new PaymentDeclinedError();
   }
 
-  return await repos.paymentRepository.transition(claimed.id, PAYMENT_STATUS.PROCESSING, {
-    ...ids,
-    status: PAYMENT_STATUS.PAID,
-    paymentDate: DateTime.now(),
+  const ended = await endCharge(repos, held).catch((error) => {
+    throw new PaymentUnknownError({ cause: error });
   });
+  if (ended.status !== PAYMENT_STATUS.PAID) throw new PaymentDeclinedError();
+  return ended;
+}
+
+/** Finishes a charge that started: paid when Square has the money, and open again when not. */
+export async function endCharge(repos: PaymentRepositories, payment: Payment): Promise<Payment> {
+  const isPaid = await takeHeldMoney(repos.squareRepository, payment);
+  const ended = await repos.paymentRepository.updateCharge(
+    payment,
+    isPaid ? { status: PAYMENT_STATUS.PAID, paymentDate: DateTime.now() } : NO_CHARGE,
+  );
+  return ended ?? (await repos.paymentRepository.getById(payment.id));
+}
+
+/** Square completes and cancels only a payment that is `APPROVED`, so one of the two wins. */
+async function takeHeldMoney(square: SquareRepository, payment: Payment) {
+  const { id, chargeKey, squarePaymentId } = payment;
+  if (!squarePaymentId) {
+    // Orion takes only a hold with a stored ID, so a refusal here cannot lose money.
+    await square.cancelPaymentByKey(chargeKey!).catch((error) => {
+      console.error(`Could not release the card hold of payment ${id}:`, error);
+    });
+    return false;
+  }
+
+  const completed = await square.completePayment(squarePaymentId).catch(() => undefined);
+  const { status } = completed ?? (await square.getPayment(squarePaymentId)) ?? {};
+  switch (status) {
+    case SQUARE_PAYMENT_STATUS.COMPLETED:
+      return true;
+    case SQUARE_PAYMENT_STATUS.APPROVED:
+      await square.cancelPayment(squarePaymentId);
+      return false;
+    case SQUARE_PAYMENT_STATUS.CANCELED:
+    case SQUARE_PAYMENT_STATUS.FAILED:
+      return false;
+    default:
+      throw new Error(`Square payment ${squarePaymentId} has the status ${status}`);
+  }
 }
 
 /** The Square payment that took the money, including one made by paying a pre-Orion invoice. */
@@ -146,6 +204,7 @@ async function squarePaymentIdFor(repos: PaymentRepositories, payment: Payment) 
  * cancels return the money once.
  */
 export async function refundPayment(repos: PaymentRepositories, payment: Payment) {
+  if (payment.status === PAYMENT_STATUS.PROCESSING) throw new PaymentStateError(CHARGING_MESSAGE);
   if (payment.status !== PAYMENT_STATUS.PAID) return false;
   const squarePaymentId = payment.total > 0 ? await squarePaymentIdFor(repos, payment) : null;
 
@@ -163,11 +222,11 @@ export async function refundPayment(repos: PaymentRepositories, payment: Payment
   return true;
 }
 
-async function chargeCard(
+async function holdCard(
   repos: PaymentRepositories,
   payment: Payment,
+  idempotencyKey: string,
   sourceId: string,
-  mode: ChargeMode,
 ) {
   const charged = lineItemsTotal(payment.lineItems) - discountTotal(payment);
   if (charged !== payment.total) {
@@ -193,18 +252,19 @@ async function chargeCard(
   const squarePayment = await repos.squareRepository
     .createPayment({
       sourceId,
-      idempotencyKey: crypto.randomUUID(),
+      idempotencyKey,
       amountMoney: { amount: BigInt(payment.total), currency: SQUARE_CURRENCY },
       orderId: order.id,
       locationId,
       customerId: customer.id,
       buyerEmailAddress: payment.customerEmail || undefined,
-      autocomplete: mode.autocomplete,
+      autocomplete: false,
+      delayDuration: HOLD_DURATION,
     })
     .catch((error) => {
       throw new PaymentDeclinedError({ cause: error });
     });
-  if (!squarePayment?.id || squarePayment.status !== mode.expectedStatus) {
+  if (!squarePayment?.id || squarePayment.status !== SQUARE_PAYMENT_STATUS.APPROVED) {
     throw new PaymentDeclinedError();
   }
 

@@ -120,10 +120,13 @@ export class SquareRepository extends BaseRepository {
     return createdCustomer.customer;
   }
 
-  /** With `autocomplete: false` the card is only authorized until `completePayment` captures it. */
   async createPayment(payment: CreatePaymentRequest) {
     const response = await this.square.payments.create(payment);
     return response.payment;
+  }
+
+  async cancelPaymentByKey(idempotencyKey: string) {
+    await this.square.payments.cancelByIdempotencyKey({ idempotencyKey });
   }
 
   async completePayment(paymentId: string) {

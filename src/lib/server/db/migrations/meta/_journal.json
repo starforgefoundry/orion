@@ -127,6 +127,13 @@
       "when": 1798664823843,
       "tag": "0017_autoplate_job",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798698619984,
+      "tag": "0018_payment_charge",
+      "breakpoints": true
     }
   ]
 }
