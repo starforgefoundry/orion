@@ -109,6 +109,30 @@ paths:
                       - { slot: 3, ams_id: 0, tray_id: 3, state: empty, setting_written: true }
                     errors: []
         '401': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: addPrinter
+      tags: [printers]
+      summary: Add a printer
+      description: |
+        OrionFarm signs in to the printer before it saves. The printer starts in the mode `control`, with the check `start_up` and a bed that is not clear, so nothing starts before staff look at it.
+        `422 printer_unreachable`: no connection, or the serial number is different. `422 access_code_refused`: the printer refuses the access code.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PrinterCreate' }
+            example: { name: P1S G, model: P1S, host: 192.0.2.17, serial: 01P00A000000000, access_code: '12345678', actor: staff@example.org }
+      responses:
+        '200':
+          description: The new printer. Its loop runs.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Printer' }
+              example: { id: p1s-g, name: P1S G, model: P1S, mode: control, mode_actor: staff@example.org, mode_changed_at: '2027-01-04T14:00:00Z', connection: connecting, state: unknown, checks: [], bed: { state: needs_clear, rev: 0, changed_at: '2027-01-04T14:00:00Z', actor: system }, slots: [], errors: [] }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
 
   /v1/printers/{printer_id}:
     get:
@@ -143,6 +167,64 @@ paths:
                 errors: []
         '401': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: removePrinter
+      tags: [printers]
+      summary: Remove a printer
+      description: "Its prints stay in the history. Its button and the target of its waiting jobs are removed. `409 printer_busy`: an attempt or a print is open."
+      parameters:
+        - $ref: '#/components/parameters/PrinterId'
+      responses:
+        '204':
+          description: The printer is removed.
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /v1/printers/{printer_id}/connection:
+    get:
+      operationId: getPrinterConnection
+      tags: [printers]
+      summary: The name and the address of a printer
+      description: No reply has the access code.
+      parameters:
+        - $ref: '#/components/parameters/PrinterId'
+      responses:
+        '200':
+          description: The connection.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PrinterConnection' }
+              example: { name: P1S G, model: P1S, host: 192.0.2.17, serial: 01P00A000000000 }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      operationId: setPrinterConnection
+      tags: [printers]
+      summary: Change the name and the address of a printer
+      description: |
+        With no `access_code`, the present one stays. OrionFarm signs in with the new values before it saves, except when only the name changes.
+        `409 printer_busy`: an attempt or a print is open, and the address changes.
+      parameters:
+        - $ref: '#/components/parameters/PrinterId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PrinterConnectionChange' }
+            example: { name: P1S G, host: 192.0.2.18, serial: 01P00A000000000 }
+      responses:
+        '200':
+          description: The printer after the change.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Printer' }
+              example: { id: p1s-g, name: P1S G, model: P1S, mode: control, mode_actor: staff@example.org, mode_changed_at: '2027-01-04T14:00:00Z', connection: connecting, state: unknown, checks: [], bed: { state: needs_clear, rev: 0, changed_at: '2027-01-04T14:00:00Z', actor: system }, slots: [], errors: [] }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
 
   /v1/printers/{printer_id}/slots/{slot}:
     put:
@@ -563,6 +645,10 @@ components:
         | `print_from_screen_runs` | 409 | Leave of `maintenance` while a print with no job runs. |
         | `printer_has_button` | 409 | The printer has a different button. |
         | `no_camera` | 409 | The camera is off, for example for a P1S in `observe` mode. |
+        | `printer_exists` | 409 | A different printer has this name or this serial number. |
+        | `printer_busy` | 409 | An attempt or a print is open. |
+        | `printer_unreachable` | 422 | The address does not answer, or a printer with a different serial number answers. |
+        | `access_code_refused` | 422 | The printer refuses the access code. |
       enum:
         - invalid_request
         - unauthorized
@@ -583,6 +669,10 @@ components:
         - print_from_screen_runs
         - printer_has_button
         - no_camera
+        - printer_exists
+        - printer_busy
+        - printer_unreachable
+        - access_code_refused
 
     Health:
       type: object
@@ -651,6 +741,39 @@ components:
           type: array
           description: The errors that are not cleared.
           items: { $ref: '#/components/schemas/PrinterError' }
+
+    PrinterCreate:
+      type: object
+      required: [name, model, host, serial, access_code, actor]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 32 }
+        model: { $ref: '#/components/schemas/PrinterModel' }
+        host: { type: string, minLength: 1, description: The IP address or the host name. OrionFarm knows the ports of each model. }
+        serial: { type: string, minLength: 1 }
+        access_code: { type: string, minLength: 1 }
+        actor: { type: string }
+
+    PrinterConnection:
+      type: object
+      required: [name, model, host, serial]
+      properties:
+        name: { type: string }
+        model: { $ref: '#/components/schemas/PrinterModel' }
+        host: { type: string }
+        serial: { type: string }
+
+    PrinterConnectionChange:
+      type: object
+      required: [name, host, serial]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 32 }
+        host: { type: string, minLength: 1 }
+        serial: { type: string, minLength: 1 }
+        access_code: { type: string, minLength: 1 }
+
+    PrinterModel:
+      type: string
+      enum: [P1S, H2S]
 
     PrinterMode:
       type: string

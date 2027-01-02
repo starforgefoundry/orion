@@ -10,7 +10,7 @@
   import PowerIcon from '@lucide/svelte/icons/power';
   import ServerOffIcon from '@lucide/svelte/icons/server-off';
   import { toast } from 'svelte-sonner';
-  import { formatMoment } from './farm-display';
+  import { formatMoment, PRINTERS_HREF } from './farm-display';
   import type { Farm } from './farm.svelte';
 
   let { farm }: { farm: Farm } = $props();
@@ -50,8 +50,8 @@
         >{farm.dispatch.actor} · {formatMoment(farm.dispatch.changedDate)}</span
       >
     </div>
-    <Button size="sm" variant="outline" class="text-foreground" href="/staff/settings?section=farm"
-      >Settings</Button
+    <Button size="sm" variant="outline" class="text-foreground" href={PRINTERS_HREF}
+      >Printers</Button
     >
   </Alert.Root>
 {/if}

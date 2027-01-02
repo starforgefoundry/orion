@@ -38,6 +38,7 @@ import WrenchIcon from '@lucide/svelte/icons/wrench';
 import { DateTime, Duration } from 'luxon';
 
 export const FARM_HREF = '/staff/print_requests/farm';
+export const PRINTERS_HREF = '/staff/print_requests/printers';
 export const PLATE_QUEUE_HREF = `${FARM_HREF}/queue`;
 
 export const PRINTER_PHOTO: Record<string, string> = { P1S: p1sPhoto, H2S: h2sPhoto };

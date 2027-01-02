@@ -38,7 +38,12 @@ export interface paths {
          */
         get: operations["listPrinters"];
         put?: never;
-        post?: never;
+        /**
+         * Add a printer
+         * @description OrionFarm signs in to the printer before it saves. The printer starts in the mode `control`, with the check `start_up` and a bed that is not clear, so nothing starts before staff look at it.
+         *     `422 printer_unreachable`: no connection, or the serial number is different. `422 access_code_refused`: the printer refuses the access code.
+         */
+        post: operations["addPrinter"];
         delete?: never;
         options?: never;
         head?: never;
@@ -55,6 +60,35 @@ export interface paths {
         /** One printer */
         get: operations["getPrinter"];
         put?: never;
+        post?: never;
+        /**
+         * Remove a printer
+         * @description Its prints stay in the history. Its button and the target of its waiting jobs are removed. `409 printer_busy`: an attempt or a print is open.
+         */
+        delete: operations["removePrinter"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/printers/{printer_id}/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The name and the address of a printer
+         * @description No reply has the access code.
+         */
+        get: operations["getPrinterConnection"];
+        /**
+         * Change the name and the address of a printer
+         * @description With no `access_code`, the present one stays. OrionFarm signs in with the new values before it saves, except when only the name changes.
+         *     `409 printer_busy`: an attempt or a print is open, and the address changes.
+         */
+        put: operations["setPrinterConnection"];
         post?: never;
         delete?: never;
         options?: never;
@@ -312,9 +346,13 @@ export interface components {
          *     | `print_from_screen_runs` | 409 | Leave of `maintenance` while a print with no job runs. |
          *     | `printer_has_button` | 409 | The printer has a different button. |
          *     | `no_camera` | 409 | The camera is off, for example for a P1S in `observe` mode. |
+         *     | `printer_exists` | 409 | A different printer has this name or this serial number. |
+         *     | `printer_busy` | 409 | An attempt or a print is open. |
+         *     | `printer_unreachable` | 422 | The address does not answer, or a printer with a different serial number answers. |
+         *     | `access_code_refused` | 422 | The printer refuses the access code. |
          * @enum {string}
          */
-        ErrorCode: "invalid_request" | "unauthorized" | "printer_not_found" | "slot_not_found" | "button_not_found" | "error_not_found" | "mode_refuses" | "not_live" | "no_open_print" | "print_mismatch" | "action_not_permitted" | "action_in_progress" | "stale_bed_rev" | "check_active" | "no_check" | "answer_refused" | "print_from_screen_runs" | "printer_has_button" | "no_camera";
+        ErrorCode: "invalid_request" | "unauthorized" | "printer_not_found" | "slot_not_found" | "button_not_found" | "error_not_found" | "mode_refuses" | "not_live" | "no_open_print" | "print_mismatch" | "action_not_permitted" | "action_in_progress" | "stale_bed_rev" | "check_active" | "no_check" | "answer_refused" | "print_from_screen_runs" | "printer_has_button" | "no_camera" | "printer_exists" | "printer_busy" | "printer_unreachable" | "access_code_refused";
         Health: {
             status: components["schemas"]["HealthStatus"];
             version: string;
@@ -357,6 +395,29 @@ export interface components {
             /** @description The errors that are not cleared. */
             errors: components["schemas"]["PrinterError"][];
         };
+        PrinterCreate: {
+            name: string;
+            model: components["schemas"]["PrinterModel"];
+            /** @description The IP address or the host name. OrionFarm knows the ports of each model. */
+            host: string;
+            serial: string;
+            access_code: string;
+            actor: string;
+        };
+        PrinterConnection: {
+            name: string;
+            model: components["schemas"]["PrinterModel"];
+            host: string;
+            serial: string;
+        };
+        PrinterConnectionChange: {
+            name: string;
+            host: string;
+            serial: string;
+            access_code?: string;
+        };
+        /** @enum {string} */
+        PrinterModel: "P1S" | "H2S";
         /** @enum {string} */
         PrinterMode: "observe" | "control" | "maintenance";
         /** @enum {string} */
@@ -857,6 +918,65 @@ export interface operations {
             401: components["responses"]["Error"];
         };
     };
+    addPrinter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "P1S G",
+                 *       "model": "P1S",
+                 *       "host": "192.0.2.17",
+                 *       "serial": "01P00A000000000",
+                 *       "access_code": "12345678",
+                 *       "actor": "staff@example.org"
+                 *     }
+                 */
+                "application/json": components["schemas"]["PrinterCreate"];
+            };
+        };
+        responses: {
+            /** @description The new printer. Its loop runs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "p1s-g",
+                     *       "name": "P1S G",
+                     *       "model": "P1S",
+                     *       "mode": "control",
+                     *       "mode_actor": "staff@example.org",
+                     *       "mode_changed_at": "2027-01-04T14:00:00Z",
+                     *       "connection": "connecting",
+                     *       "state": "unknown",
+                     *       "checks": [],
+                     *       "bed": {
+                     *         "state": "needs_clear",
+                     *         "rev": 0,
+                     *         "changed_at": "2027-01-04T14:00:00Z",
+                     *         "actor": "system"
+                     *       },
+                     *       "slots": [],
+                     *       "errors": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Printer"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
     getPrinter: {
         parameters: {
             query?: never;
@@ -913,6 +1033,123 @@ export interface operations {
             };
             401: components["responses"]["Error"];
             404: components["responses"]["Error"];
+        };
+    };
+    removePrinter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example p1s-1 */
+                printer_id: components["parameters"]["PrinterId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The printer is removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+        };
+    };
+    getPrinterConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example p1s-1 */
+                printer_id: components["parameters"]["PrinterId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The connection. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "name": "P1S G",
+                     *       "model": "P1S",
+                     *       "host": "192.0.2.17",
+                     *       "serial": "01P00A000000000"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["PrinterConnection"];
+                };
+            };
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+        };
+    };
+    setPrinterConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @example p1s-1 */
+                printer_id: components["parameters"]["PrinterId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "P1S G",
+                 *       "host": "192.0.2.18",
+                 *       "serial": "01P00A000000000"
+                 *     }
+                 */
+                "application/json": components["schemas"]["PrinterConnectionChange"];
+            };
+        };
+        responses: {
+            /** @description The printer after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "p1s-g",
+                     *       "name": "P1S G",
+                     *       "model": "P1S",
+                     *       "mode": "control",
+                     *       "mode_actor": "staff@example.org",
+                     *       "mode_changed_at": "2027-01-04T14:00:00Z",
+                     *       "connection": "connecting",
+                     *       "state": "unknown",
+                     *       "checks": [],
+                     *       "bed": {
+                     *         "state": "needs_clear",
+                     *         "rev": 0,
+                     *         "changed_at": "2027-01-04T14:00:00Z",
+                     *         "actor": "system"
+                     *       },
+                     *       "slots": [],
+                     *       "errors": []
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Printer"];
+                };
+            };
+            400: components["responses"]["Error"];
+            401: components["responses"]["Error"];
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
         };
     };
     setSlot: {
