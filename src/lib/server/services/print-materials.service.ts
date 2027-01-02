@@ -120,7 +120,7 @@ export class PrintMaterialsService extends BaseService {
         : materials.find((material) => material.tagId === tagId),
     );
     if (!scanned.every(isRecognized)) {
-      throw new UserError('One or more scanned tags do not match a print material');
+      throw new UserError('One or more scanned tags do not match a filament');
     }
 
     await this.updateFarmSlots(printerLabel, scanned, actor);

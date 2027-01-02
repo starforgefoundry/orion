@@ -74,7 +74,7 @@
             <IconButton
               {...props}
               icon={EllipsisVerticalIcon}
-              aria-label="Material options"
+              aria-label="Filament options"
               size="icon"
               tooltip={false}
             />
@@ -103,7 +103,7 @@
   </Table.Row>
 {/snippet}
 
-<PageHeader title="Print Materials">
+<PageHeader title="Filaments">
   {#snippet actions()}
     <Button size="sm" variant="outline" onclick={() => manager.editTypeOrder()}>
       <ListOrderedIcon />
@@ -111,7 +111,7 @@
     </Button>
     <Button size="sm" onclick={() => manager.create()}>
       <PlusIcon />
-      Add Material
+      Add Filament
     </Button>
   {/snippet}
 </PageHeader>
@@ -128,13 +128,13 @@
     <Spinner class="size-6" />
   </div>
 {:else if manager.error}
-  <p class="text-sm text-destructive">Error loading print materials: {manager.error.message}</p>
+  <p class="text-sm text-destructive">Error loading filaments: {manager.error.message}</p>
 {:else}
   <div class="overflow-hidden rounded-lg border">
     <Table.Root>
       <Table.Header class="bg-muted/50">
         <Table.Row>
-          <Table.Head>Material</Table.Head>
+          <Table.Head>Filament</Table.Head>
           <Table.Head class="hidden text-right md:table-cell">Sale price</Table.Head>
           <Table.Head class="hidden pr-12 text-right md:table-cell">Purchase cost</Table.Head>
           <Table.Head class="hidden sm:table-cell">Tag ID</Table.Head>
@@ -156,7 +156,7 @@
         {:else}
           <Table.Row>
             <Table.Cell colspan={6} class="h-24 text-center text-muted-foreground">
-              {manager.searchTerm ? 'No materials match your search.' : 'No print materials yet.'}
+              {manager.searchTerm ? 'No filaments match your search.' : 'No filaments yet.'}
             </Table.Cell>
           </Table.Row>
         {/each}

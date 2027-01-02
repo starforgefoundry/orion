@@ -113,8 +113,8 @@ export class MaterialCatalog {
 
   async archive(material: PrintMaterial) {
     const confirmed = await modalManager.confirm({
-      title: 'Delete Print Material',
-      prompt: `Delete "${materialLabel(material)}"? It will no longer be offered to customers. Existing requests keep their material.`,
+      title: 'Delete Filament',
+      prompt: `Delete "${materialLabel(material)}"? It will no longer be offered to customers. Existing requests keep it.`,
       confirmText: 'Delete',
       variant: 'destructive',
     });

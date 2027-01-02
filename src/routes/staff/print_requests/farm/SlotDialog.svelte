@@ -48,5 +48,5 @@
       {/if}
     </span>
   </div>
-  <FormField label="Material"><MaterialSelect bind:value={materialId} /></FormField>
+  <FormField label="Filament"><MaterialSelect bind:value={materialId} /></FormField>
 </ModalForm>
