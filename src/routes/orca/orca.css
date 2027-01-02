@@ -1,0 +1,29 @@
+/* OrcaSlicer puts its live colors as --orca-* on each plugin page. The other colors are mixed from them. */
+:root[data-orca-theme] {
+  --background: var(--orca-bg, #ffffff);
+  --foreground: var(--orca-fg, #363636);
+  --popover: var(--background);
+  --popover-foreground: var(--foreground);
+  --card: var(--background);
+  --card-foreground: var(--foreground);
+  --primary: var(--orca-accent, #009688);
+  --primary-foreground: var(--orca-accent-fg, #ffffff);
+  --secondary: color-mix(in srgb, var(--foreground) 6%, var(--background));
+  --secondary-foreground: var(--foreground);
+  --muted: color-mix(in srgb, var(--foreground) 6%, var(--background));
+  --muted-foreground: color-mix(in srgb, var(--foreground) 75%, var(--background));
+  --accent: color-mix(in srgb, var(--foreground) 9%, var(--background));
+  --accent-foreground: var(--foreground);
+  --border: color-mix(in srgb, var(--foreground) 14%, var(--background));
+  --input: color-mix(in srgb, var(--foreground) 26%, var(--background));
+  --ring: var(--primary);
+  --radius: 0.25rem;
+  font-family: var(--orca-font, system-ui, sans-serif);
+}
+
+:root[data-orca-theme='dark'] {
+  --destructive: oklch(0.704 0.191 22.216);
+  --success: oklch(0.72 0.15 150);
+  --warning: oklch(0.8 0.15 80);
+  --info: oklch(0.75 0.11 230);
+}

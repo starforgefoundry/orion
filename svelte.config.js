@@ -11,6 +11,22 @@ const config = {
     alias: {
       $test: 'src/test',
     },
+    // Only the pages in OrcaSlicer keep this policy, see `src/lib/server/orca-policy.ts`.
+    csp: {
+      directives: {
+        'default-src': ['none'],
+        'script-src': ['self'],
+        // OrcaSlicer puts its theme in a <style> element.
+        'style-src': ['self', 'unsafe-inline'],
+        'img-src': ['self', 'data:'],
+        'font-src': ['self', 'data:'],
+        'connect-src': ['self'],
+        'manifest-src': ['self'],
+        'base-uri': ['none'],
+        'form-action': ['none'],
+        'frame-ancestors': ['none'],
+      },
+    },
     experimental: {
       remoteFunctions: true,
     },

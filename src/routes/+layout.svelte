@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state';
   import { Toaster } from '$lib/components/ui/sonner';
   import * as Tooltip from '$lib/components/ui/tooltip';
   import favicon from '$lib/assets/orion-logo.svg';
@@ -15,15 +16,20 @@
   <link rel="icon" href={favicon} />
 </svelte:head>
 
-<ModeWatcher defaultMode="dark" />
-<Toaster richColors position="top-center" />
-
-<Tooltip.Provider
-  delayDuration={TOOLTIP_DELAY_MS}
-  skipDelayDuration={0}
-  disableHoverableContent
-  ignoreNonKeyboardFocus
->
+<!-- OrcaSlicer sets the theme of its windows. -->
+{#if page.route.id?.startsWith('/orca/')}
   {@render children()}
-  <ModalHost />
-</Tooltip.Provider>
+{:else}
+  <ModeWatcher defaultMode="dark" />
+  <Toaster richColors position="top-center" />
+
+  <Tooltip.Provider
+    delayDuration={TOOLTIP_DELAY_MS}
+    skipDelayDuration={0}
+    disableHoverableContent
+    ignoreNonKeyboardFocus
+  >
+    {@render children()}
+    <ModalHost />
+  </Tooltip.Provider>
+{/if}
