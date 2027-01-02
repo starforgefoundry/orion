@@ -1,6 +1,7 @@
 import { building, dev } from '$app/environment';
 import { env } from '$env/dynamic/private';
 import { devLoginUser } from '$lib/server/auth/staff';
+import { limitOrcaPolicy } from '$lib/server/orca-policy';
 import { autoplateService } from '$lib/server/services/autoplate.service';
 import { carBayService } from '$lib/server/services/car-bay.service';
 import { classService } from '$lib/server/services/class.service';
@@ -35,7 +36,7 @@ async function userPopulation({ event, resolve }: Parameters<Handle>[0]) {
   return resolve(event);
 }
 
-export const handle: Handle = sequence(authenticationHandle, userPopulation);
+export const handle: Handle = sequence(limitOrcaPolicy, authenticationHandle, userPopulation);
 
 export const init: ServerInit = () => {
   if (building) return;
