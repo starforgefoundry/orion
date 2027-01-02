@@ -75,7 +75,7 @@
   {/if}
 {/snippet}
 
-<div class="flex items-center gap-2 px-3 pt-2">
+<div class="flex items-center gap-2 px-4 pt-3">
   {#if inDialog}
     <span class="text-base font-semibold">{printer.name}</span>
   {:else}
@@ -96,7 +96,7 @@
     >{#if connected}<VideoIcon />{:else}<VideoOffIcon />{/if}</Button
   >
 </div>
-<div class="flex h-[84px] items-center gap-2 px-3">
+<div class="flex h-26 items-center gap-3 px-4">
   {#if job}
     <PlatePicture url={job.pictureUrl} class="size-20" />
   {:else}
@@ -146,12 +146,10 @@
   </div>
 </div>
 <AmsSlots {printer} />
-<div class="flex h-12 items-center gap-2 px-3 [&>button]:flex-1 [&>button]:px-1 [&>button]:text-xs">
+<div class="flex h-13 items-center gap-2 px-4 [&>button]:flex-1 [&>button]:px-1 [&>button]:text-xs">
   {#if check}
-    <Button size="sm" disabled={printer.mode === 'observe'} onclick={() => openCheck(printer.id)}
-      >Answer</Button
-    >
-  {:else if !connected}
+    <Button size="sm" onclick={() => openCheck(printer.id)}>Answer</Button>
+  {:else if !connected || !card.controlled}
     <Button variant="outline" size="sm" class="flex-1 text-xs" href={queueHref}>View plates</Button>
   {:else}
     {#each card.errorActions as action (action.id)}
@@ -189,7 +187,7 @@
 </div>
 <a
   href={queueHref}
-  class="mt-auto flex min-h-8 items-center gap-2 border-t bg-muted/30 px-3 py-1 text-xs hover:bg-muted"
+  class="mt-auto flex min-h-10 items-center gap-2 border-t bg-muted/30 px-4 py-2 text-xs hover:bg-muted"
 >
   {#if printer.maintenanceAfterPrint}
     <span class="font-medium">Maintenance after this print</span>
