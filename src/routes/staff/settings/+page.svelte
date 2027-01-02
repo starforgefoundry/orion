@@ -28,7 +28,7 @@
   import TabletIcon from '@lucide/svelte/icons/tablet';
   import UsersIcon from '@lucide/svelte/icons/users';
   import WalletIcon from '@lucide/svelte/icons/wallet';
-  import WarehouseIcon from '@lucide/svelte/icons/warehouse';
+  import LaptopIcon from '@lucide/svelte/icons/laptop';
   import type { Component } from 'svelte';
   import AutoplateSettings from './AutoplateSettings.svelte';
   import BudgetSettings from './BudgetSettings.svelte';
@@ -36,7 +36,7 @@
   import ClassSettings from './ClassSettings.svelte';
   import ConnectionStatus from './ConnectionStatus.svelte';
   import EmailTemplateSettings from './EmailTemplateSettings.svelte';
-  import FarmSettings from './FarmSettings.svelte';
+  import SlicerSignIns from './SlicerSignIns.svelte';
   import KioskSettings from './KioskSettings.svelte';
   import MemberSquareSettings from './MemberSquareSettings.svelte';
   import ProfileSettings from './ProfileSettings.svelte';
@@ -50,7 +50,7 @@
 
   const SECTIONS = {
     PRINTING: '3d-printing',
-    FARM: 'farm',
+    SLICER: 'orcaslicer',
     BUDGETS: 'budgets',
     PROFILES: 'profiles',
     SQUARE: 'square',
@@ -81,7 +81,7 @@
         description: 'Emails sent to customers as their print request moves along.',
       },
     },
-    { id: SECTIONS.FARM, title: 'Farm', icon: WarehouseIcon },
+    { id: SECTIONS.SLICER, title: 'OrcaSlicer', icon: LaptopIcon },
     { id: SECTIONS.BUDGETS, title: 'Budgets', icon: WalletIcon },
     { id: SECTIONS.PROFILES, title: 'Profiles', icon: SlidersIcon },
     {
@@ -234,8 +234,8 @@
           </div>
         </SettingsSection>
       </div>
-    {:else if active.id === SECTIONS.FARM}
-      <FarmSettings />
+    {:else if active.id === SECTIONS.SLICER}
+      <SlicerSignIns />
     {:else if active.id === SECTIONS.BUDGETS}
       <BudgetSettings />
     {:else if active.id === SECTIONS.PROFILES}

@@ -1,8 +1,10 @@
 import type {
+  AddPrinterDto,
   AssignSlotDto,
   BedDto,
   BindButtonDto,
   CameraTicket,
+  ChangePrinterDto,
   CheckAnswerDto,
   CommandResult,
   ErrorActionDto,
@@ -318,6 +320,25 @@ export class FarmService extends BaseService {
   async getCameraTicket(printerId: string): Promise<CameraTicket> {
     const { kind, url, expires_at } = await this.farmRepository.createStreamTicket(printerId);
     return { kind, url, expiresDate: utc(expires_at) };
+  }
+
+  async addPrinter({ accessCode, ...connection }: AddPrinterDto, actor: string) {
+    await this.farmRepository.addPrinter({ ...connection, access_code: accessCode, actor });
+  }
+
+  async getPrinterConnection(printerId: string) {
+    return await this.farmRepository.getConnection(printerId);
+  }
+
+  async changePrinter({ id, accessCode, ...connection }: ChangePrinterDto) {
+    await this.farmRepository.setConnection(id, {
+      ...connection,
+      access_code: accessCode || undefined,
+    });
+  }
+
+  async removePrinter(printerId: string) {
+    await this.farmRepository.removePrinter(printerId);
   }
 
   async getButtons(): Promise<FarmButton[]> {

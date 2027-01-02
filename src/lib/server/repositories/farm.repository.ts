@@ -89,6 +89,41 @@ export class FarmRepository extends BaseRepository {
     return result;
   }
 
+  async addPrinter(body: Schemas['PrinterCreate']) {
+    return this.changed(
+      await this.send(() => this.client(COMMAND_TIMEOUT_MS).POST('/v1/printers', { body })),
+    );
+  }
+
+  async getConnection(printerId: string) {
+    return await this.send(() =>
+      this.client().GET('/v1/printers/{printer_id}/connection', {
+        params: { path: { printer_id: printerId } },
+      }),
+    );
+  }
+
+  async setConnection(printerId: string, body: Schemas['PrinterConnectionChange']) {
+    return this.changed(
+      await this.send(() =>
+        this.client(COMMAND_TIMEOUT_MS).PUT('/v1/printers/{printer_id}/connection', {
+          params: { path: { printer_id: printerId } },
+          body,
+        }),
+      ),
+    );
+  }
+
+  async removePrinter(printerId: string) {
+    this.changed(
+      await this.send(() =>
+        this.client().DELETE('/v1/printers/{printer_id}', {
+          params: { path: { printer_id: printerId } },
+        }),
+      ),
+    );
+  }
+
   async command(printerId: string, body: FarmCommand) {
     return this.changed(
       await this.send(() =>

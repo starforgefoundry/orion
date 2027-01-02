@@ -12,7 +12,7 @@
   let { children: content } = $props();
 
   const TABS = [
-    { title: 'Printers', href: FARM_HREF },
+    { title: 'Farm', href: FARM_HREF },
     { title: 'Plate Queue', href: PLATE_QUEUE_HREF },
   ];
 

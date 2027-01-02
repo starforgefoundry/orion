@@ -167,6 +167,24 @@ export const budgetResetDto = v.object({
 });
 export type BudgetResetDto = v.InferOutput<typeof budgetResetDto>;
 
+export const PRINTER_MODELS = ['P1S', 'H2S'] as const satisfies Farm['PrinterModel'][];
+
+const printerConnection = { name: text, host: text, serial: text };
+export const addPrinterDto = v.object({
+  ...printerConnection,
+  model: v.picklist(PRINTER_MODELS),
+  accessCode: text,
+});
+export type AddPrinterDto = v.InferOutput<typeof addPrinterDto>;
+
+export const changePrinterDto = v.object({
+  ...printerConnection,
+  id,
+  /** Empty: the present access code stays. */
+  accessCode: v.pipe(v.string(), v.trim()),
+});
+export type ChangePrinterDto = v.InferOutput<typeof changePrinterDto>;
+
 export const bindButtonDto = v.object({ buttonId: id, printerId: v.nullable(id) });
 export type BindButtonDto = v.InferOutput<typeof bindButtonDto>;
 
@@ -375,6 +393,8 @@ export type FarmView = {
   } | null;
   printers: PrinterView[];
 };
+
+export type PrinterConnection = Farm['PrinterConnection'];
 
 export type CommandResult = { result: Farm['CommandResult']; detail: string };
 

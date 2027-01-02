@@ -16,7 +16,7 @@ SET search_path = farm;
 -- Part 1: tables
 -- ---------------------------------------------------------------------------------------------
 
--- One row for each printer of the mounted printer list. OrionFarm makes the rows at its start.
+-- One row for each printer, also for a removed one: the prints and the attempts refer to it.
 CREATE TABLE printer (
   id               text        PRIMARY KEY CHECK (id ~ '^[a-z0-9-]{1,32}$'),
   mode             text        NOT NULL DEFAULT 'observe'
@@ -29,7 +29,23 @@ CREATE TABLE printer (
   bed_state        text        NOT NULL DEFAULT 'needs_clear'
                                CHECK (bed_state IN ('clear', 'occupied', 'needs_clear', 'clear_pending')),
   bed_rev          integer     NOT NULL DEFAULT 0 CHECK (bed_rev >= 0),
-  last_report_at   timestamptz
+  last_report_at   timestamptz,
+  removed_at       timestamptz
+);
+
+-- The address of each present printer. Orion has no right to read this table: it has the access codes.
+CREATE TABLE printer_connection (
+  printer_id   text        PRIMARY KEY REFERENCES printer (id),
+  name         text        NOT NULL,
+  model        text        NOT NULL,
+  host         text        NOT NULL,
+  serial       text        NOT NULL UNIQUE,
+  access_code  text        NOT NULL,
+  mqtt_port    integer     NOT NULL,
+  ftps_port    integer     NOT NULL,
+  camera_port  integer     NOT NULL DEFAULT 0,
+  camera_url   text        NOT NULL DEFAULT '',
+  added_at     timestamptz NOT NULL DEFAULT clock_timestamp()
 );
 
 -- One row for each change of a bed state. `bed_rev` is the number after the change.

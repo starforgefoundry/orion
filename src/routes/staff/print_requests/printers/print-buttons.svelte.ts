@@ -1,18 +1,16 @@
 import { errorDescription, submitWithToast } from '$lib/frontend/form-submit';
 import { modalManager } from '$lib/frontend/modal-manager.svelte';
 import { pollQuery } from '$lib/frontend/poll-query.svelte';
-import type { FarmButton, FarmButtonToken, PluginToken } from '$lib/remotes/dtos/print-farm.dto';
+import type { FarmButton, FarmButtonToken } from '$lib/remotes/dtos/print-farm.dto';
 import {
   addFarmButton,
   bindFarmButton,
   getFarmButtons,
-  getPluginTokens,
   identifyFarmButton,
   removeFarmButton,
   renewFarmButtonToken,
-  revokePluginToken,
 } from '$lib/remotes/endpoints/farm-settings.remote';
-import { getFarm, setAutomaticStarts } from '$lib/remotes/endpoints/farm.remote';
+import { getFarm } from '$lib/remotes/endpoints/farm.remote';
 import { toast } from 'svelte-sonner';
 import TokenDialog from './TokenDialog.svelte';
 
@@ -20,11 +18,10 @@ const POLL_MS = 5000;
 /** How long the light of a button flashes. */
 const IDENTIFY_MS = 10_000;
 
-/** The automatic starts, the print buttons and the sign-ins of the slicer. Call during component init. */
-export class FarmControls {
+/** Call during component init. */
+export class PrintButtons {
   readonly farm = getFarm();
   readonly buttons = getFarmButtons();
-  readonly tokens = getPluginTokens();
   identifying = $state<string>();
 
   constructor() {
@@ -42,13 +39,6 @@ export class FarmControls {
     return (this.farm.current?.printers ?? [])
       .filter(({ id }) => !taken.has(id))
       .map(({ id, name }) => ({ value: id, label: name }));
-  }
-
-  async setStarts(on: boolean) {
-    await submitWithToast(() => setAutomaticStarts(on), {
-      success: on ? 'Automatic starts are on' : 'Automatic starts are off',
-      error: 'Failed to change the automatic starts',
-    });
   }
 
   async add() {
@@ -107,20 +97,6 @@ export class FarmControls {
     await submitWithToast(() => removeFarmButton(id), {
       success: `Button ${id} removed`,
       error: 'Failed to remove the button',
-    });
-  }
-
-  async revoke({ id, deviceName, staff }: PluginToken) {
-    const confirmed = await modalManager.confirm({
-      title: `Revoke ${deviceName}?`,
-      prompt: staff.name,
-      confirmText: 'Revoke',
-      variant: 'destructive',
-    });
-    if (!confirmed) return;
-    await submitWithToast(() => revokePluginToken(id), {
-      success: `${deviceName} revoked`,
-      error: 'Failed to revoke the sign-in',
     });
   }
 }
