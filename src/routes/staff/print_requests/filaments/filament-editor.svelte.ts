@@ -111,7 +111,7 @@ export class FilamentEditor {
     try {
       const product = await this.saveProduct();
       if (!this.subject.product) await this.saveMaterial(product);
-      toast.success(this.subject.product ? `${productName(product)} saved` : 'Material saved');
+      toast.success(this.subject.product ? `${productName(product)} saved` : 'Filament saved');
       return true;
     } catch (error) {
       toast.error('Failed to save', { description: errorDescription(error) });

@@ -38,7 +38,7 @@
       pages: [
         { href: '/staff/print_requests/queue', title: 'Request Queue' },
         { href: '/staff/print_requests/farm', title: 'Farm' },
-        { href: '/staff/print_requests/materials', title: 'Print Materials' },
+        { href: '/staff/print_requests/filaments', title: 'Filaments' },
       ],
     },
     {

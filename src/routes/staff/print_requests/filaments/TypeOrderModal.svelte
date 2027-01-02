@@ -25,8 +25,8 @@
 </script>
 
 <ModalForm
-  title="Material Type Order"
-  description="Customers see material types in this order on the print request form."
+  title="Filament Type Order"
+  description="Customers see filament types in this order on the print request form."
   icon={ListOrderedIcon}
   {onClose}
   submitLabel="Save Order"
@@ -39,7 +39,7 @@
   {:else if editor.error}
     <p class="text-sm text-destructive">Could not load the type order: {editor.error.message}</p>
   {:else if editor.types.length === 0}
-    <p class="text-sm text-muted-foreground">Add a material to set the type order.</p>
+    <p class="text-sm text-muted-foreground">Add a filament to set the type order.</p>
   {:else}
     <ol class="divide-y rounded-lg border">
       {#each editor.types as type, index (type)}

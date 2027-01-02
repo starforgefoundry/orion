@@ -36,7 +36,7 @@
   submitting={farmCommands.isBusy(print.printId)}
   onSubmit={save}
 >
-  <FormField label="Material"><MaterialSelect bind:value={materialId} /></FormField>
+  <FormField label="Filament"><MaterialSelect bind:value={materialId} /></FormField>
   <FormField label="Used"
     ><GramsInput label="Used grams" bind:milligrams class="w-full" /></FormField
   >

@@ -23,7 +23,7 @@
   const editor = new FilamentEditor(untrack(() => ({ material, product })));
   const title = untrack(() => {
     if (product) return productName(product);
-    return material ? materialLabel(material) : 'New Print Material';
+    return material ? materialLabel(material) : 'New Filament';
   });
 
   async function save() {
@@ -35,7 +35,7 @@
   {title}
   icon={SpoolIcon}
   {onClose}
-  submitLabel={material || product ? 'Save Changes' : 'Create Material'}
+  submitLabel={material || product ? 'Save Changes' : 'Create Filament'}
   canSubmit={editor.canSave}
   submitting={editor.saving}
   onSubmit={save}
