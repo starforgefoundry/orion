@@ -1,3 +1,5 @@
+import h2sPhoto from '$lib/assets/printers/h2s.png';
+import p1sPhoto from '$lib/assets/printers/p1s.png';
 import type { StatusDisplay, Tone } from '$lib/frontend/components/StatusBadge.svelte';
 import { DATE_FORMAT, TIME_FORMAT } from '$lib/frontend/format';
 import {
@@ -37,6 +39,8 @@ import { DateTime, Duration } from 'luxon';
 
 export const FARM_HREF = '/staff/print_requests/farm';
 export const PLATE_QUEUE_HREF = `${FARM_HREF}/queue`;
+
+export const PRINTER_PHOTO: Record<string, string> = { P1S: p1sPhoto, H2S: h2sPhoto };
 
 const NO_VALUE = '—';
 

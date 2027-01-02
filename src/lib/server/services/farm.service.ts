@@ -38,7 +38,8 @@ import { AFTER_STOP, STOP_REASON } from '$lib/utils/print-farm';
 import { DateTime, Duration } from 'luxon';
 
 const OFFLINE_AFTER_MS = 60_000;
-const STALE_AFTER_MS = 10_000;
+// An idle P1S can send no report for 25 s on a good connection.
+const STALE_AFTER_MS = 45_000;
 const BUTTON_LIVE_FOR = Duration.fromObject({ seconds: 30 });
 const STOP_ACTION: components['schemas']['ErrorAction']['id'] = 'stop';
 

@@ -82,7 +82,7 @@ describeWithDatabase('FarmService', () => {
         errors: [ERROR],
       },
     ],
-    [PRINTER_STATUS.STALE, { report_age_ms: 10_000 }],
+    [PRINTER_STATUS.STALE, { report_age_ms: 45_000 }],
     [PRINTER_STATUS.OFFLINE, { connection: 'disconnected', not_live_ms: 60_000 }],
   ])('shows the status %s', async (status, printer) => {
     farm.showPrinters(farmPrinter(printer));

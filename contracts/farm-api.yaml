@@ -626,7 +626,7 @@ components:
           description: The time with no `live` connection. Absent while `live`. Orion shows "Offline" from 60000.
         report_age_ms:
           type: integer
-          description: The age of the last status report. Absent before the first report. Orion shows "Stale data" from 10000.
+          description: The age of the last status report. Absent before the first report. Orion shows "Stale data" from 45000.
         state: { $ref: '#/components/schemas/PrinterState' }
         checks:
           type: array
