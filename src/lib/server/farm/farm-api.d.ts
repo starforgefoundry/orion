@@ -340,7 +340,7 @@ export interface components {
             connection: components["schemas"]["ConnectionState"];
             /** @description The time with no `live` connection. Absent while `live`. Orion shows "Offline" from 60000. */
             not_live_ms?: number;
-            /** @description The age of the last status report. Absent before the first report. Orion shows "Stale data" from 10000. */
+            /** @description The age of the last status report. Absent before the first report. Orion shows "Stale data" from 45000. */
             report_age_ms?: number;
             state: components["schemas"]["PrinterState"];
             checks: components["schemas"]["Check"][];

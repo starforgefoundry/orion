@@ -3,14 +3,19 @@
   import { PRINTER_STATUS, type PrinterView } from '$lib/remotes/dtos/print-farm.dto';
   import ChevronRightIcon from '@lucide/svelte/icons/chevron-right';
   import LayersIcon from '@lucide/svelte/icons/layers';
-  import PrinterIcon from '@lucide/svelte/icons/printer-3d';
   import VideoIcon from '@lucide/svelte/icons/video';
   import VideoOffIcon from '@lucide/svelte/icons/video-off';
   import { untrack } from 'svelte';
   import AmsSlots from './AmsSlots.svelte';
   import { CHECK_DISPLAY } from './check-display';
   import ClearBedButton from './ClearBedButton.svelte';
-  import { formatDuration, loadText, PLATE_QUEUE_HREF, printerNote } from './farm-display';
+  import {
+    formatDuration,
+    loadText,
+    PLATE_QUEUE_HREF,
+    PRINTER_PHOTO,
+    printerNote,
+  } from './farm-display';
   import { missingMaterials, type Farm } from './farm.svelte';
   import Filaments from './Filaments.svelte';
   import { openCamera, openCheck, openOwner, openPrinter } from './open-dialogs';
@@ -95,9 +100,10 @@
   {#if job}
     <PlatePicture url={job.pictureUrl} class="size-20" />
   {:else}
-    <PrinterIcon
-      class={['size-12 stroke-1 text-muted-foreground', !connected && 'opacity-60']}
-      aria-hidden="true"
+    <img
+      src={PRINTER_PHOTO[printer.model]}
+      alt={printer.model}
+      class={['size-20 object-contain', !connected && 'opacity-60']}
     />
   {/if}
   <div class="min-w-0 flex-1">
