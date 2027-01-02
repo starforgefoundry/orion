@@ -10,7 +10,6 @@ export type PriceKind = EnumValue<typeof PRICE_KIND>;
 export const PRESET_KIND = {
   MACHINE: 'machine',
   FILAMENT: 'filament',
-  PROCESS: 'process',
 } as const;
 export type PresetKind = EnumValue<typeof PRESET_KIND>;
 
@@ -138,7 +137,6 @@ export type SlicedPlate = {
   plateIndex: number;
   name: string;
   seconds: number;
-  brim: boolean;
   hasPicture: boolean;
   filaments: SlicedFilament[];
 };

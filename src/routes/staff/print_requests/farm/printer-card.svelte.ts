@@ -9,6 +9,7 @@ const STOP_ACTION = 'stop';
 /** What a printer card shows and permits now. */
 export class PrinterCardState {
   readonly printer = $derived.by(() => this.getPrinter());
+  readonly controlled = $derived(this.printer.mode !== 'observe');
   readonly connected = $derived(isConnected(this.printer));
   readonly job = $derived.by(() => this.farm.current(this.printer));
   readonly next = $derived.by(() => this.farm.next(this.printer));
@@ -16,7 +17,7 @@ export class PrinterCardState {
   readonly secondsToClear = $derived.by(() => this.farm.secondsToClear(this.printer));
   readonly off = $derived(!acceptsCommands(this.printer) || farmCommands.isBusy(this.printer.id));
   readonly error = $derived(this.printer.errors.at(0));
-  readonly check = $derived(this.printer.checks.at(0));
+  readonly check = $derived(this.controlled ? this.printer.checks.at(0) : undefined);
 
   constructor(
     private readonly farm: Farm,

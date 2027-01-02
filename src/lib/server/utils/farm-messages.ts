@@ -10,7 +10,6 @@ const CHECK_TEXT: Record<FarmEventOf<typeof FARM_EVENT.PRINTER_CHECK>['reason'],
   start_unknown: 'It is not known if the plate started.',
   print_unknown: 'It is not known how the print ended.',
   print_found: 'A print runs that Orion did not start.',
-  start_up: 'Check the printer before its first plate.',
 };
 
 const BLOCKED_TEXT: Record<FarmEventOf<typeof FARM_EVENT.JOB_BLOCKED>['reason'], string> = {

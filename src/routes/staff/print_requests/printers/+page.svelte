@@ -56,11 +56,7 @@
                 <Table.Cell class="font-medium">{printer.name}</Table.Cell>
                 <Table.Cell class="hidden sm:table-cell">{printer.model}</Table.Cell>
                 <Table.Cell>
-                  {#if printer.mode === 'observe'}
-                    <span class="text-muted-foreground">Not controlled</span>
-                  {:else}
-                    <div class="flex items-center gap-2"><PrinterMarks {printer} /></div>
-                  {/if}
+                  <div class="flex items-center gap-2"><PrinterMarks {printer} /></div>
                 </Table.Cell>
                 <Table.Cell class="hidden font-mono text-xs sm:table-cell"
                   >{list.buttonOf(printer) ?? '—'}</Table.Cell

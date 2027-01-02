@@ -17,6 +17,9 @@ export const BUNDLE_NAME = 'OrionFarm';
 /** `AGENT_ID` of the Orion plugin. OrcaSlicer uses the plugin only for a machine that names it. */
 const PLUGIN_AGENT_ID = 'orion';
 const PRESET_VERSION = '2.5.0.0';
+/** OrcaSlicer gives the plate of the printer model only to a system preset, not to a preset that inherits from it. */
+const BED_TYPE = 'Textured PEI Plate';
+const VENDOR_SUFFIX = / Lab$/;
 const FORBIDDEN_NAME_CHARACTERS = /[/\\<>:"|?*]/g;
 
 export type FilamentProfile = HostedProfile & {
@@ -107,7 +110,8 @@ export function matchFilament(
 }
 
 export function presetName(material: PrintMaterial, printerModel: string) {
-  return `${material.vendor} ${material.materialType} ${material.colorName} ${printerModel}`.replace(
+  const vendor = material.vendor.replace(VENDOR_SUFFIX, '');
+  return `${vendor} ${material.materialType} ${material.colorName} ${printerModel}`.replace(
     FORBIDDEN_NAME_CHARACTERS,
     '-',
   );
@@ -137,17 +141,16 @@ export function presetNameFor(
 
 const SETTINGS_ID_KEY = {
   machine: 'printer_settings_id',
-  process: 'print_settings_id',
   filament: 'filament_settings_id',
 } as const;
 
 function farmSettings(profile: HostedProfile, prices: ProductPrices | undefined) {
-  if (profile.kind === PRESET_KIND.PROCESS) return { time_cost: '0' };
   if (profile.kind === PRESET_KIND.MACHINE) {
     return {
       printer_agent: PLUGIN_AGENT_ID,
       print_host: env.FRONTEND_URL ?? '',
       bbl_use_printhost: '0',
+      default_bed_type: BED_TYPE,
     };
   }
   if (!profile.material) return {};

@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { InvalidSlicedFileError, readSlicedFile } from './sliced-file';
+import { InvalidSlicedFileError, readSlicedFile, REQUEST_METADATA } from './sliced-file';
 
 const PROJECT_SETTINGS = 'Metadata/project_settings.config';
 const SLICE_INFO = 'Metadata/slice_info.config';
@@ -71,15 +71,25 @@ describe('readSlicedFile', () => {
     ]);
   });
 
-  it('finds the brim and removes the transparency from a color', async () => {
+  it('reads the print request of the project', async () => {
+    const contents = await changed((zip) =>
+      zip.file(
+        '3D/3dmodel.model',
+        `<model><metadata name="Application">OrcaSlicer</metadata><metadata name="${REQUEST_METADATA}">request-1</metadata><resources/></model>`,
+      ),
+    );
+
+    expect((await read(contents)).printRequestId).toBe('request-1');
+    expect((await read(await readFixture('p1s-one-filament'))).printRequestId).toBeUndefined();
+  });
+
+  it('removes the transparency from a color', async () => {
     const file = await read(
       await withProject({
-        brim_type: 'outer_only',
         filament_colour: ['#c12e1fFF', '#000000', '#000000', '#000000'],
       }),
     );
 
-    expect(file.plates[0].brim).toBe(true);
     expect(file.plates[0].filaments[0].colorHex).toBe('#C12E1F');
   });
 

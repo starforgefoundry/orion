@@ -34,8 +34,7 @@
         candidate.reason === check?.reason && +candidate.raisedDate === +check.raisedDate,
     )?.answers ?? [],
   );
-  const { question, answers } = $derived(CHECK_DISPLAY[check?.reason ?? 'start_up']);
-  const only = $derived(answers.length === 1 ? answers[0] : undefined);
+  const display = check && CHECK_DISPLAY[check.reason];
   const busy = $derived(farmCommands.isBusy(printerId));
 
   let choice = $state<CheckAnswer>();
@@ -54,14 +53,15 @@
     if (answered) onClose();
   }
 
-  const heading = (view: PrinterView) => check?.job?.plateName ?? view.print?.name ?? question;
+  const heading = (view: PrinterView) =>
+    check?.job?.plateName ?? view.print?.name ?? display?.question;
 </script>
 
 <Modal title={printer?.name ?? printerId} icon={QuestionIcon} {onClose}>
   {#snippet headerActions()}
     {#if printer}<PrinterMarks {printer} />{/if}
   {/snippet}
-  {#if printer && check}
+  {#if printer && check && display}
     <Camera {printer} class="rounded-md" />
     <div class="mt-4 flex items-center gap-3 text-sm">
       {#if check.job || printer.print}
@@ -72,36 +72,29 @@
         <p class="text-muted-foreground">{printerNote(printer)}</p>
       </div>
     </div>
-    {#if !only}
-      <h3 class="mt-4 mb-2 text-base font-semibold">{question}</h3>
-      <ChoiceList
-        label={question}
-        choices={answers.map((item) => ({ ...item, disabled: !possible.includes(item.value) }))}
-        bind:value={choice}
-      >
-        {#snippet detail(value)}
-          {#if check.job && ANSWER_RESULT[value]}
-            <span class="text-xs text-muted-foreground">{ANSWER_RESULT[value]}</span>
-          {/if}
-        {/snippet}
-      </ChoiceList>
-      {#if asksGrams}<div class="mt-3"><GramsLines {editor} /></div>{/if}
-    {/if}
+    <h3 class="mt-4 mb-2 text-base font-semibold">{display.question}</h3>
+    <ChoiceList
+      label={display.question}
+      choices={display.answers.map((item) => ({
+        ...item,
+        disabled: !possible.includes(item.value),
+      }))}
+      bind:value={choice}
+    >
+      {#snippet detail(value)}
+        {#if check.job && ANSWER_RESULT[value]}
+          <span class="text-xs text-muted-foreground">{ANSWER_RESULT[value]}</span>
+        {/if}
+      {/snippet}
+    </ChoiceList>
+    {#if asksGrams}<div class="mt-3"><GramsLines {editor} /></div>{/if}
   {:else}
     <p class="p-8 text-center text-sm text-muted-foreground">No question</p>
   {/if}
   {#snippet footer()}
     <Button variant="outline" onclick={() => onClose()}>Cancel</Button>
-    {#if only}
-      <Button disabled={busy || !possible.includes(only.value)} onclick={() => answer(only.value)}
-        >{#if busy}<Spinner />{/if}{only.label}</Button
-      >
-    {:else}
-      <Button
-        disabled={!choice || !possible.includes(choice) || busy}
-        onclick={() => answer(choice!)}
-        >{#if busy}<Spinner />{/if}Save</Button
-      >
-    {/if}
+    <Button disabled={!choice || !possible.includes(choice) || busy} onclick={() => answer(choice!)}
+      >{#if busy}<Spinner />{/if}Save</Button
+    >
   {/snippet}
 </Modal>

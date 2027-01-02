@@ -13,16 +13,9 @@ const LAYOUT_KEYS = new Set([
   'max_layer_height',
   'post_process',
 ]);
-const BRIM_KEY = 'brim_type';
-/** Autoplate adds a larger brim itself, because the brim needs space in the layout. */
-const BRIMS: unknown[] = ['no_brim', 'auto_brim'];
 
 function acceptedSettings({ content }: HostedPreset) {
-  return Object.fromEntries(
-    Object.entries(content).filter(
-      ([key, value]) => !LAYOUT_KEYS.has(key) && (key !== BRIM_KEY || BRIMS.includes(value)),
-    ),
-  );
+  return Object.fromEntries(Object.entries(content).filter(([key]) => !LAYOUT_KEYS.has(key)));
 }
 
 /**
@@ -37,7 +30,6 @@ export function toAutoplatePrinters(
     const ofModel = (kind: PresetKind) =>
       presets.filter((preset) => preset.printerModel === model && preset.kind === kind);
     const [machine] = ofModel(PRESET_KIND.MACHINE);
-    const [process] = ofModel(PRESET_KIND.PROCESS);
     if (!machine) return [];
 
     return {
@@ -45,7 +37,6 @@ export function toAutoplatePrinters(
       machine: machine.parentName,
       preset: localPresetName(machine.name),
       machineSettings: acceptedSettings(machine),
-      ...(process && { profile: process.parentName, profileSettings: acceptedSettings(process) }),
       filaments: ofModel(PRESET_KIND.FILAMENT)
         .filter(({ materialId }) => materialId !== null && filamentIds.has(materialId))
         .map((filament) => ({

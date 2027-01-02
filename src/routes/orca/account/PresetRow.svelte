@@ -10,7 +10,6 @@
   type Schemas = components['schemas'];
   const KINDS: Record<Schemas['PresetKind'], string> = {
     machine: 'Printer',
-    process: 'Process',
     filament: 'Filament',
   };
   const productLabel = ({ vendor, material_type }: Schemas['Product']) =>

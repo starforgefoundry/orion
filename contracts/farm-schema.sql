@@ -25,7 +25,7 @@ CREATE TABLE printer (
   mode_note        text        NOT NULL DEFAULT '',
   mode_changed_at  timestamptz NOT NULL DEFAULT now(),
   checks           text[]      NOT NULL DEFAULT '{}'
-                               CHECK (checks <@ ARRAY['start_unknown', 'print_unknown', 'print_found', 'start_up']),
+                               CHECK (checks <@ ARRAY['start_unknown', 'print_unknown', 'print_found']),
   bed_state        text        NOT NULL DEFAULT 'needs_clear'
                                CHECK (bed_state IN ('clear', 'occupied', 'needs_clear', 'clear_pending')),
   bed_rev          integer     NOT NULL DEFAULT 0 CHECK (bed_rev >= 0),

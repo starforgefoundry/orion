@@ -409,7 +409,7 @@ export class FakeFarm {
       const manual = use?.find((item) => item.filament_index === line.filament_index);
       if (manual) Object.assign(line, { milligrams: manual.milligrams, source: 'manual' });
     }
-    if (answer === 'keep' || answer === 'checked') {
+    if (answer === 'keep') {
       printer.checks = [];
       return;
     }

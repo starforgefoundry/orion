@@ -15,6 +15,8 @@ export type SlicedFile = {
   printerModel: string;
   nozzle: string;
   plates: SlicedPlate[];
+  /** The print request that Autoplate made the project for. */
+  printRequestId?: string;
   /** PNG pictures by plate index. */
   pictures: Map<number, Buffer>;
 };
@@ -23,29 +25,32 @@ const SLICE_INFO = 'Metadata/slice_info.config';
 const MODEL_SETTINGS = 'Metadata/model_settings.config';
 const PROJECT_SETTINGS = 'Metadata/project_settings.config';
 const SETTINGS_FILES = [SLICE_INFO, MODEL_SETTINGS, PROJECT_SETTINGS];
+const ROOT_MODEL = '3D/3dmodel.model';
+/** OrcaSlicer keeps this metadata of a project in the sliced file. */
+export const REQUEST_METADATA = 'OrionPrintRequest';
 const GCODE_NAME = /^Metadata\/plate_(\d+)\.gcode$/;
 const PICTURE_NAME = /^Metadata\/plate_(\d+)\.png$/;
 /** For the settings and the pictures together, because all of them are in memory. */
 const MAX_READ_BYTES = 16 * 1024 * 1024;
 /** The XML parser uses about 75 times the size. A project of 1,000 objects has 0.8 MB. */
 const MAX_XML_BYTES = 2 * 1024 * 1024;
+/** The model of a sliced file has no objects, only metadata. */
+const MAX_MODEL_BYTES = 64 * 1024;
 const MAX_INTEGER = 2 ** 31 - 1;
-const NO_BRIM = 'no_brim';
 const HEX_COLOR_LENGTH = '#RRGGBB'.length;
 
 /** The model ids of the slicer for the printers of the farm. The preferred model is first. */
 export const PRINTER_MODELS: Record<string, string> = { C12: 'P1S', O1S: 'H2S' };
 
 type XmlMetadata = { key: string; value: string };
+type ModelMetadata = { name: string; '#text'?: string };
 type XmlFilament = { id: string; used_g?: string };
 type SliceInfoPlate = { metadata?: XmlMetadata[]; filament?: XmlFilament[] };
-type ModelObject = { id: string; metadata?: XmlMetadata[] };
 type ModelPlate = {
   metadata?: XmlMetadata[];
   model_instance?: { metadata?: XmlMetadata[] }[];
 };
 type ProjectSettings = {
-  brim_type?: string;
   filament_settings_id?: string[];
   filament_colour?: string[];
   filament_type?: string[];
@@ -72,6 +77,7 @@ async function findEntries(zip: ZipFile) {
   const settings = new Map<string, Entry>();
   const pictures = new Map<number, Entry>();
   const gcodePlates = new Set<number>();
+  let model: Entry | undefined;
   for await (const entry of zip.eachEntry()) {
     const { fileName } = entry;
     const gcode = GCODE_NAME.exec(fileName);
@@ -79,8 +85,9 @@ async function findEntries(zip: ZipFile) {
     if (gcode) gcodePlates.add(Number(gcode[1]));
     if (picture) pictures.set(Number(picture[1]), entry);
     if (SETTINGS_FILES.includes(fileName)) settings.set(fileName, entry);
+    if (fileName === ROOT_MODEL) model = entry;
   }
-  return { settings, pictures, gcodePlates };
+  return { settings, pictures, gcodePlates, model };
 }
 
 function entryReader(zip: ZipFile, limit: number) {
@@ -127,18 +134,6 @@ function toFilament(filament: XmlFilament, project: ProjectSettings): SlicedFila
   };
 }
 
-/** An object can have its own brim setting. */
-function hasBrim(plate: ModelPlate | undefined, objects: ModelObject[], project: ProjectSettings) {
-  const projectBrim = project.brim_type ?? NO_BRIM;
-  const objectIds = (plate?.model_instance ?? []).map((item) =>
-    valueOf(item.metadata, 'object_id'),
-  );
-  const brims = objects
-    .filter((object) => objectIds.includes(object.id))
-    .map((object) => valueOf(object.metadata, 'brim_type') ?? projectBrim);
-  return (brims.length > 0 ? brims : [projectBrim]).some((brim) => brim !== NO_BRIM);
-}
-
 function parseSettings(texts: Map<string, string>) {
   const sliceInfo = texts.get(SLICE_INFO);
   const projectSettings = texts.get(PROJECT_SETTINGS);
@@ -150,12 +145,16 @@ function parseSettings(texts: Map<string, string>) {
     return {
       slicedPlates: (xml.parse(sliceInfo).config?.plate ?? []) as SliceInfoPlate[],
       modelPlates: (model?.plate ?? []) as ModelPlate[],
-      objects: (model?.object ?? []) as ModelObject[],
       project: JSON.parse(projectSettings) as ProjectSettings,
     };
   } catch (cause) {
     throw new InvalidSlicedFileError('The settings of the file are damaged.', { cause });
   }
+}
+
+function parseRequestId(model: string) {
+  const metadata: ModelMetadata[] = xml.parse(model).model?.metadata ?? [];
+  return metadata.find(({ name }) => name === REQUEST_METADATA)?.['#text'];
 }
 
 export async function readSlicedFile(path: string): Promise<SlicedFile> {
@@ -171,7 +170,7 @@ export async function readSlicedFile(path: string): Promise<SlicedFile> {
 }
 
 async function readPlates(zip: ZipFile): Promise<SlicedFile> {
-  const { settings, pictures, gcodePlates } = await findEntries(zip);
+  const { settings, pictures, gcodePlates, model } = await findEntries(zip);
   const read = entryReader(zip, MAX_READ_BYTES);
   const readXml = entryReader(zip, MAX_XML_BYTES);
   const texts = new Map<string, string>();
@@ -179,7 +178,7 @@ async function readPlates(zip: ZipFile): Promise<SlicedFile> {
     const content = await (name === PROJECT_SETTINGS ? read(entry) : readXml(entry));
     texts.set(name, content.toString('utf8'));
   }
-  const { slicedPlates, modelPlates, objects, project } = parseSettings(texts);
+  const { slicedPlates, modelPlates, project } = parseSettings(texts);
 
   const sliced = slicedPlates.filter(
     (plate) =>
@@ -202,7 +201,6 @@ async function readPlates(zip: ZipFile): Promise<SlicedFile> {
       plateIndex,
       name: valueOf(modelPlate?.metadata, 'plater_name') || `Plate ${plateIndex}`,
       seconds: toWholeNumber(valueOf(plate.metadata, 'prediction')),
-      brim: hasBrim(modelPlate, objects, project),
       hasPicture: pictures.has(plateIndex),
       filaments: (plate.filament ?? []).map((filament) => toFilament(filament, project)),
     };
@@ -217,6 +215,10 @@ async function readPlates(zip: ZipFile): Promise<SlicedFile> {
     printerModel,
     nozzle: valueOf(sliced[0].metadata, 'nozzle_diameters') ?? '',
     plates,
+    printRequestId:
+      model && model.uncompressedSize <= MAX_MODEL_BYTES
+        ? parseRequestId((await read(model)).toString('utf8'))
+        : undefined,
     pictures: platePictures,
   };
 }

@@ -32,16 +32,8 @@ const filamentUse = v.object({
 });
 
 const STAFF_COMMANDS = ['pause', 'resume', 'refresh'] as const;
-const CHECK_REASONS = ['start_unknown', 'print_unknown', 'print_found', 'start_up'] as const;
-const CHECK_ANSWERS = [
-  'did_not_start',
-  'printed',
-  'failed',
-  'stopped',
-  'stop',
-  'keep',
-  'checked',
-] as const;
+const CHECK_REASONS = ['start_unknown', 'print_unknown', 'print_found'] as const;
+const CHECK_ANSWERS = ['did_not_start', 'printed', 'failed', 'stopped', 'stop', 'keep'] as const;
 
 export const printerCommandDto = v.object({
   printerId: id,
@@ -420,7 +412,6 @@ export type PlateView = {
   copies: number;
   status: PlateStatus;
   hold: HoldReason | null;
-  brim: boolean;
   /** `false`: staff sent the plate after the payment, and it has no price. */
   priced: boolean;
   plannedSeconds: number;

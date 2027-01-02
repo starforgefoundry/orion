@@ -20,7 +20,6 @@ const STATUS: Record<PluginErrorCode, number> = {
   product_not_found: HTTP_STATUS.NOT_FOUND,
   request_closed: HTTP_STATUS.CONFLICT,
   quote_version_changed: HTTP_STATUS.CONFLICT,
-  brim_on: HTTP_STATUS.CONFLICT,
   farm_off: HTTP_STATUS.CONFLICT,
   file_too_large: HTTP_STATUS.CONTENT_TOO_LARGE,
   invalid_file: HTTP_STATUS.UNPROCESSABLE_CONTENT,

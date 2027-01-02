@@ -59,6 +59,19 @@ describe('open', () => {
     expect(send.uploading).toBe(false);
   });
 
+  it('selects the request of the project, and keeps a selection made before', async () => {
+    orca.linkedRequest = request('Rover arm', 'Priya Nolan', { hold_for_payment: false });
+    await open();
+    expect(send.request?.id).toBe('Rover arm');
+    expect(send.holdForPayment).toBe(false);
+
+    orca.onUpload = () => {
+      send.request = request('Gear', 'Ada');
+    };
+    await open();
+    expect(send.request?.id).toBe('Gear');
+  });
+
   it('shows only the printers of the model of the file', async () => {
     await open();
     expect(send.printers.map(({ name }) => name)).toEqual(['P1S A', 'P1S B']);

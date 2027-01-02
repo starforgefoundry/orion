@@ -67,4 +67,14 @@ describe(PrinterCardState.name, () => {
     expect(card({ mode: 'observe' }).off).toBe(true);
     expect(card({}).off).toBe(false);
   });
+
+  it('asks nothing about a printer that Orion only observes', () => {
+    const raisedDate = factory.farmPrinter().modeDate;
+    const checks: PrinterView['checks'] = [
+      { reason: 'print_unknown', raisedDate, job: null, answers: ['failed'], use: [] },
+    ];
+
+    expect(card({ checks, mode: 'observe' }).check).toBeUndefined();
+    expect(card({ checks }).check).toBe(checks[0]);
+  });
 });

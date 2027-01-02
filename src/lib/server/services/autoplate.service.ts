@@ -8,6 +8,7 @@ import {
   type AutoplateConfig,
 } from '$lib/server/repositories/autoplate.repository';
 import { BaseService } from '$lib/server/services/base.service';
+import { REQUEST_METADATA } from '$lib/server/utils/sliced-file';
 import { toAutoplatePrinters } from '$lib/server/utils/autoplate-printers';
 import { forEachSettled, runInBackground } from '$lib/server/utils/background';
 import { hostedPresets } from '$lib/server/utils/print-profiles';
@@ -192,6 +193,7 @@ export class AutoplateService extends BaseService {
       name: request.projectName,
       notes: request.specialRequests,
       redact: [request.customerName],
+      metadata: { [REQUEST_METADATA]: request.id },
       files,
       filaments: [...materials.values()].map((material) => ({
         id: material.id,

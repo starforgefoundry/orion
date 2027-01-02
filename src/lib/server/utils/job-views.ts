@@ -266,7 +266,6 @@ export class JobViews {
         status === PLATE_STATUS.HELD && held
           ? (holdReason(held, request) ?? HOLD_REASON.MANUAL)
           : null,
-      brim: plate.brim,
       priced: isPriced(record),
       plannedSeconds: plate.plannedSeconds,
       filaments: filaments.map((filament) => this.filament(filament)),

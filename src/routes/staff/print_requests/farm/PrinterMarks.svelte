@@ -6,7 +6,11 @@
   let { printer }: { printer: PrinterView } = $props();
 </script>
 
-<StatusMark display={PRINTER_DISPLAY[printer.status]} />
+{#if printer.mode === 'observe'}
+  <span class="text-sm text-muted-foreground">Not controlled</span>
+{:else}
+  <StatusMark display={PRINTER_DISPLAY[printer.status]} />
+{/if}
 {#if printer.mode === 'maintenance' && printer.status !== PRINTER_STATUS.MAINTENANCE && !printer.maintenanceAfterPrint}
   <StatusMark display={PRINTER_DISPLAY.maintenance} />
 {/if}

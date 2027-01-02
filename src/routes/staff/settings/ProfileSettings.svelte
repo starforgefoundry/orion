@@ -7,7 +7,6 @@
   const KINDS = [
     { id: PRESET_KIND.MACHINE, title: 'Printer' },
     { id: PRESET_KIND.FILAMENT, title: 'Filament' },
-    { id: PRESET_KIND.PROCESS, title: 'Process' },
   ];
 </script>
 

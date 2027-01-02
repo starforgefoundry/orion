@@ -38,7 +38,7 @@ export const materials = {
 export type Color = keyof typeof materials;
 
 export const exact = (color: Color, grams: number): Omit<Filament, 'filament_index'> => ({
-  preset_name: `_local/orionfarm/Bambu Lab ${materials[color].material_type} ${materials[color].color_name} P1S`,
+  preset_name: `_local/orionfarm/Bambu ${materials[color].material_type} ${materials[color].color_name} P1S`,
   filament_type: materials[color].material_type,
   color_hex: materials[color].color_hex,
   milligrams: grams * 1000,
@@ -63,13 +63,11 @@ export const plate = (
   name: string,
   minutes: number,
   filaments: Omit<Filament, 'filament_index'>[],
-  brim = false,
 ): PlateManifest => ({
   plate_index,
   name,
   seconds: minutes * 60,
   milligrams: filaments.reduce((total, { milligrams }) => total + milligrams, 0),
-  brim,
   filaments: filaments.map((filament, filament_index) => ({ ...filament, filament_index })),
 });
 export const request = (
@@ -99,7 +97,7 @@ const printer = (id: string, model: string, colors: Color[]): Printer => ({
 export const rover = [
   plate(1, 'Base', 195, [exact('blue', 230)]),
   plate(2, 'Gripper', 126, [exact('blue', 130)]),
-  plate(3, 'Joint covers', 46, [exact('black', 60)], true),
+  plate(3, 'Joint covers', 46, [exact('black', 60)]),
 ];
 
 const SIGNED_IN: Session = {
@@ -114,6 +112,7 @@ export class FakeOrca {
   problems: Partial<Record<Name, Problem['type'][]>> = {};
   session: Session = SIGNED_IN;
   manifests = rover;
+  linkedRequest?: Request;
   openRequests: Request[] = [request('Rover arm', 'Priya Nolan')];
   budget: Schemas['Budget'] = {
     limit_cents: 2000,
@@ -196,6 +195,7 @@ export class FakeOrca {
         printer_model: 'P1S',
         nozzle: '0.4',
         plates: this.manifests,
+        request: this.linkedRequest,
       };
     },
   };

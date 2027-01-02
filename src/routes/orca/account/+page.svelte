@@ -1,5 +1,4 @@
 <script lang="ts">
-  import * as AlertDialog from '$lib/components/ui/alert-dialog';
   import { Button } from '$lib/components/ui/button';
   import logo from '../logo.png';
   import ProblemAlert from '../ProblemAlert.svelte';
@@ -47,18 +46,6 @@
       <Button variant="outline" onclick={session.bridge.close}>Close</Button>
     </div>
   </footer>
-  <AlertDialog.Root bind:open={() => !!account.brimPreset, () => (account.brimPreset = undefined)}>
-    <AlertDialog.Content>
-      <AlertDialog.Header>
-        <AlertDialog.Title>Publish with the brim on?</AlertDialog.Title>
-        <AlertDialog.Description>{account.brimPreset?.preset.name}</AlertDialog.Description>
-      </AlertDialog.Header>
-      <AlertDialog.Footer>
-        <AlertDialog.Cancel>Cancel</AlertDialog.Cancel>
-        <AlertDialog.Action onclick={account.confirmBrim}>Publish</AlertDialog.Action>
-      </AlertDialog.Footer>
-    </AlertDialog.Content>
-  </AlertDialog.Root>
 {:else}
   <SignIn {session} />
 {/if}

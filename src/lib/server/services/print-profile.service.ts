@@ -18,8 +18,7 @@ import { createHash } from 'node:crypto';
 
 type Schemas = components['schemas'];
 
-const NO_BRIM = 'no_brim';
-const PRESET_LABEL = { machine: 'Printer', process: 'Process', filament: 'Filament' } as const;
+const PRESET_LABEL = { machine: 'Printer', filament: 'Filament' } as const;
 
 /** The OrcaSlicer presets that all staff use. */
 export class PrintProfileService extends BaseService {
@@ -74,10 +73,6 @@ export class PrintProfileService extends BaseService {
 
   async publish(dto: PublishPresetDto, actorEmail: string): Promise<Schemas['PublishResult']> {
     const { kind, printer_model: printerModel } = dto;
-    const brim = dto.settings.brim_type;
-    if (kind === PRESET_KIND.PROCESS && brim !== NO_BRIM && !dto.confirm_brim) {
-      throw new PluginError('brim_on', 'This process preset has a brim.');
-    }
     const preset = {
       kind,
       printerModel,

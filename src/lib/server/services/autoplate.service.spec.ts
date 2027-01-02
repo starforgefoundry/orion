@@ -1,6 +1,7 @@
 import type { Job } from '$lib/server/autoplate/client';
 import type { AutoplateJob } from '$lib/server/db/schema';
 import type { HostedProfile } from '$lib/server/repositories/print-profile.repository';
+import { REQUEST_METADATA } from '../utils/sliced-file';
 import { AutoplateService } from '$lib/server/services/autoplate.service';
 import { AUTOPLATE_STAGE, AUTOPLATE_STATUS } from '$lib/utils/autoplate';
 import { PRESET_KIND } from '$lib/utils/print-farm';
@@ -93,12 +94,6 @@ const H2S_MACHINE = hostedProfile({
   printerModel: 'H2S',
   parentName: 'Bambu Lab H2S 0.4 nozzle',
 });
-const P1S_PROCESS = hostedProfile({
-  kind: PRESET_KIND.PROCESS,
-  name: 'Farm P1S Process',
-  parentName: '0.20mm Standard @BBL X1C',
-  settings: { brim_type: 'no_brim' },
-});
 const PROFILES = [
   hostedFilament(RED),
   hostedFilament(WHITE),
@@ -108,7 +103,6 @@ const PROFILES = [
     parentName: 'Bambu Lab P1S 0.4 nozzle',
     settings: { machine_start_gcode: 'G28' },
   }),
-  P1S_PROCESS,
 ];
 
 describe(AutoplateService.name, () => {
@@ -159,6 +153,7 @@ describe(AutoplateService.name, () => {
         expect.objectContaining({
           notes: 'Strong',
           redact: ['Ada'],
+          metadata: { [REQUEST_METADATA]: request.id },
           files: [
             { id: 'upload-1', quantity: 2, filament: RED.id },
             { id: 'upload-2', quantity: 1, filament: WHITE.id },
@@ -205,8 +200,6 @@ describe(AutoplateService.name, () => {
               machine_start_gcode: 'G28',
               printer_agent: 'orion',
             }),
-            profile: '0.20mm Standard @BBL X1C',
-            profileSettings: expect.objectContaining({ brim_type: 'no_brim', time_cost: '0' }),
             filaments: [
               {
                 id: RED.id,
@@ -230,20 +223,19 @@ describe(AutoplateService.name, () => {
       });
 
       it('leaves out the values that Autoplate refuses', async () => {
-        const settings = { printable_height: '240', brim_type: 'outer_only', wall_loops: '3' };
+        const settings = { printable_height: '240', machine_start_gcode: 'G28' };
 
         const [printer] = (await submittedPrinters(
           PROFILES.map((profile) => ({ ...profile, settings })),
         ))!;
 
         expect(printer.machineSettings).not.toHaveProperty('printable_height');
-        expect(printer.profileSettings).not.toHaveProperty('brim_type');
-        expect(printer.profileSettings).toMatchObject({ wall_loops: '3' });
+        expect(printer.machineSettings).toHaveProperty('machine_start_gcode', 'G28');
         expect(printer.filaments![0].settings).not.toHaveProperty('printable_height');
       });
 
       it('are those of Autoplate when Orion hosts no machine', async () => {
-        expect(await submittedPrinters([P1S_PROCESS])).toBeUndefined();
+        expect(await submittedPrinters([hostedFilament(RED)])).toBeUndefined();
       });
     });
 
