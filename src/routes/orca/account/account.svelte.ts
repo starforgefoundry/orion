@@ -23,8 +23,6 @@ export class AccountManager {
   printerModel = $state<string>();
   presets = $state.raw<PresetManager[]>([]);
   problem = $state.raw<Problem>();
-  /** The preset that waits for the brim confirmation. */
-  brimPreset = $state.raw<PresetManager>();
 
   constructor(private readonly session: SessionManager) {
     session.onSignedIn = () => void this.load();
@@ -49,28 +47,17 @@ export class AccountManager {
     );
   };
 
-  publish = async (manager: PresetManager, confirmed = false) => {
+  publish = async (manager: PresetManager) => {
     manager.busy = true;
     await this.attempt(async () => {
       await this.session.api.publish({
         ...publication(manager.preset, this.printerModel!),
         ...(manager.productId ? { product_id: manager.productId } : {}),
-        ...(confirmed ? { confirm_brim: true } : {}),
       });
       manager.published = true;
       await this.sync();
     });
     manager.busy = false;
-    if (this.problem?.type === 'brim_on') {
-      this.problem = undefined;
-      this.brimPreset = manager;
-    }
-  };
-
-  confirmBrim = async () => {
-    const manager = this.brimPreset!;
-    this.brimPreset = undefined;
-    await this.publish(manager, true);
   };
 
   signOut = () => this.attempt(this.session.signOut);

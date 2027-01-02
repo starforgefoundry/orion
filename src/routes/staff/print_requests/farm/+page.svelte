@@ -6,7 +6,7 @@
   const farm = sharedFarm();
 </script>
 
-<div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,356px),1fr))] gap-3">
+<div class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,356px),1fr))] gap-4">
   {#each farm.printers as printer (printer.id)}
     <Card.Root class="gap-0 py-0"><PrinterCard {farm} {printer} /></Card.Root>
   {/each}

@@ -18,11 +18,10 @@ describeWithDatabase('PrintProfileService', () => {
 
   function preset(overrides: Partial<PublishPresetDto> = {}): PublishPresetDto {
     return {
-      kind: 'process',
+      kind: 'machine',
       printer_model: 'P1S',
-      inherits: '0.20mm Standard @BBL X1C',
-      settings: { brim_type: 'no_brim' },
-      confirm_brim: false,
+      inherits: 'Bambu Lab P1S 0.4 nozzle',
+      settings: {},
       ...overrides,
     };
   }
@@ -30,39 +29,15 @@ describeWithDatabase('PrintProfileService', () => {
   const contentOf = async (name: string) =>
     (await sut.getBundle()).bundle.presets.find((item) => item.name === name)?.content;
 
-  it('asks before it publishes a process with a brim', async () => {
-    const withBrim = preset({ settings: { brim_type: 'auto_brim' } });
-
-    await expect(sut.publish(withBrim, STAFF)).rejects.toMatchObject({ code: 'brim_on' });
-    await expect(sut.publish(preset({ settings: {} }), STAFF)).rejects.toMatchObject({
-      code: 'brim_on',
-    });
-    expect(await sut.publish({ ...withBrim, confirm_brim: true }, STAFF)).toEqual({
-      names: ['Farm P1S Process'],
-    });
-  });
-
-  it('adds no machine cost to a process', async () => {
-    await sut.publish(preset(), STAFF);
-
-    expect(await contentOf('Farm P1S Process')).toMatchObject({
-      time_cost: '0',
-      inherits: '0.20mm Standard @BBL X1C',
-      print_settings_id: 'Farm P1S Process',
-    });
-  });
-
   it('names the plugin in a machine, so that OrcaSlicer prints through it', async () => {
     const settings = { machine_start_gcode: 'G28', printer_agent: 'other' };
-    await sut.publish(
-      preset({ kind: 'machine', inherits: 'Bambu Lab P1S 0.4 nozzle', settings }),
-      STAFF,
-    );
+    await sut.publish(preset({ settings }), STAFF);
 
     expect(await contentOf('Farm P1S Printer')).toMatchObject({
       machine_start_gcode: 'G28',
       printer_agent: 'orion',
       print_host: 'https://orion.example.com',
+      default_bed_type: 'Textured PEI Plate',
       bbl_use_printhost: '0',
     });
   });
@@ -88,7 +63,7 @@ describeWithDatabase('PrintProfileService', () => {
 
       const { names } = await sut.publish(filament(productId), STAFF);
 
-      const name = (color: string) => `${vendor} ${materialType} ${color} ${PRINTER.model}`;
+      const name = (color: string) => `Bambu ${materialType} ${color} ${PRINTER.model}`;
       expect(names.toSorted()).toEqual([name('Blue-Green'), name(colorName)]);
       expect(await contentOf(name('Blue-Green'))).toMatchObject({
         filament_flow_ratio: ['0.98'],
@@ -112,7 +87,7 @@ describeWithDatabase('PrintProfileService', () => {
       filament: { vendor, materialType, colorName: 'White', colorHex: '#FFFFFF' },
     });
 
-    expect(await contentOf(`${vendor} ${materialType} White P1S`)).toMatchObject({
+    expect(await contentOf(`Bambu ${materialType} White P1S`)).toMatchObject({
       inherits: 'Generic PLA @BBL P1P',
       default_filament_colour: ['#FFFFFF'],
     });
@@ -131,7 +106,7 @@ describeWithDatabase('PrintProfileService', () => {
       filament: { ...filament, colorName, colorHex: '#00FF00' },
     });
 
-    const name = `${vendor} ${materialType} ${colorName} P1S`;
+    const name = `Bambu ${materialType} ${colorName} P1S`;
     const presets = (await sut.getProfiles()).map((profile) => [
       profile.name,
       profile.material?.id,

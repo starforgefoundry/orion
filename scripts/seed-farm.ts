@@ -63,7 +63,6 @@ const PRINTERS = [
     name: 'P1S 1',
     model: 'P1S',
     machine: 'Bambu Lab P1S 0.4 nozzle',
-    process: 'X1C',
     filament: '',
   },
   {
@@ -71,7 +70,6 @@ const PRINTERS = [
     name: 'H2S 1',
     model: 'H2S',
     machine: 'Bambu Lab H2S 0.4 nozzle',
-    process: 'H2S',
     filament: ' @BBL H2S',
   },
 ];
@@ -145,15 +143,11 @@ class FarmSeed {
   }
 
   async addPrinters() {
-    for (const { id, model, machine, process } of PRINTERS) {
+    for (const { id, model, machine } of PRINTERS) {
       await this.tx`INSERT INTO farm.printer (id) VALUES (${id}) ON CONFLICT DO NOTHING`;
       await this.addProfile(PRESET_KIND.MACHINE, `Farm ${model} Printer`, model, {
         parent: machine,
         settings: {},
-      });
-      await this.addProfile(PRESET_KIND.PROCESS, `Farm ${model} Process`, model, {
-        parent: `0.20mm Standard @BBL ${process}`,
-        settings: { brim_type: 'no_brim' },
       });
     }
   }
@@ -263,9 +257,9 @@ class FarmSeed {
       const isRequest = 'requestId' in owner;
       await this.tx`
         INSERT INTO print_plate (id, plate_file_id, plate_index, name, print_request_id, owner_email, copies,
-          planned_seconds, brim, options, quote_version, submission_id, actor_email, created_date)
+          planned_seconds, options, quote_version, submission_id, actor_email, created_date)
         VALUES (${plateId}, ${file.id}, ${plate.plateIndex}, ${plate.name}, ${isRequest ? owner.requestId : null},
-          ${isRequest ? null : owner.email}, ${copies.length}, ${plate.seconds}, ${plate.brim},
+          ${isRequest ? null : owner.email}, ${copies.length}, ${plate.seconds},
           ${this.tx.json(PRINT_OPTIONS)}, ${isRequest ? 1 : null}, ${submissionId},
           ${isRequest ? this.actor : owner.email}, ${daysAgo(8)})`;
       for (const filament of plate.filaments) {

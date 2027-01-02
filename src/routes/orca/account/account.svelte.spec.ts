@@ -4,19 +4,12 @@ import type { SessionManager } from '../session.svelte';
 import { AccountManager } from './account.svelte';
 
 const DRAFT = {
-  type: 'process',
+  type: 'machine',
   name: 'Draft',
   from: 'User',
-  inherits: '0.20mm Standard @BBL X1C',
-  print_settings_id: 'Draft',
-  brim_type: 'auto_brim',
-  wall_loops: '3',
-};
-const PUBLISHED_DRAFT = {
-  kind: 'process',
-  printer_model: 'P1S',
-  inherits: '0.20mm Standard @BBL X1C',
-  settings: { brim_type: 'auto_brim', wall_loops: '3' },
+  inherits: 'Bambu Lab P1S 0.4 nozzle',
+  printer_settings_id: 'Draft',
+  machine_start_gcode: 'G28',
 };
 const TUNED = { inherits: 'Generic PLA @BBL P1P', filament_type: ['PLA'] };
 
@@ -34,55 +27,43 @@ async function open() {
 beforeEach(() => {
   orca = new FakeOrca();
   orca.selection.presets = [
-    { kind: 'machine', name: 'Farm P1S 0.4' },
-    { kind: 'process', name: 'Draft', content: DRAFT },
+    { kind: 'machine', name: 'Draft', content: DRAFT },
+    { kind: 'filament', name: 'Farm PLA' },
     { kind: 'filament', name: 'Tuned PLA', content: TUNED },
   ];
 });
 
 it('publishes a saved preset, and a filament only with a product', async () => {
   await open();
-  const [machine, process, filament] = account.presets;
-  expect([machine, process, filament].map(({ complete }) => complete)).toEqual([
-    false,
-    true,
-    false,
-  ]);
+  const [machine, hosted, filament] = account.presets;
+  expect([machine, hosted, filament].map(({ complete }) => complete)).toEqual([true, false, false]);
+  await account.publish(machine);
   filament.productId = 'PLA';
   await account.publish(filament);
   expect(orca.of('publish')).toMatchObject([
+    {
+      kind: 'machine',
+      printer_model: 'P1S',
+      inherits: DRAFT.inherits,
+      settings: { machine_start_gcode: 'G28' },
+    },
     { kind: 'filament', inherits: TUNED.inherits, product_id: 'PLA' },
   ]);
   expect(filament.published).toBe(true);
-  expect(orca.of('syncBundle')).toHaveLength(2);
-});
-
-it('asks before it publishes a process with a brim', async () => {
-  orca.problems.publish = ['brim_on'];
-  await open();
-  const process = account.presets[1];
-  await account.publish(process);
-  expect([account.brimPreset, account.problem, process.published]).toEqual([
-    process,
-    undefined,
-    false,
-  ]);
-  await account.confirmBrim();
-  expect(orca.of('publish')).toEqual([PUBLISHED_DRAFT, { ...PUBLISHED_DRAFT, confirm_brim: true }]);
-  expect(process.published).toBe(true);
+  expect(orca.of('syncBundle')).toHaveLength(3);
 });
 
 it('keeps the state of a preset that did not change, and shows a new one', async () => {
   await open();
-  await account.publish(account.presets[1]);
+  await account.publish(account.presets[0]);
   orca.selection.presets = [
     ...orca.selection.presets.slice(0, 2),
     { kind: 'filament', name: 'Soft', content: TUNED },
   ];
   await account.refresh();
   expect(account.presets.map(({ preset, published }) => [preset.name, published])).toEqual([
-    ['Farm P1S 0.4', false],
     ['Draft', true],
+    ['Farm PLA', false],
     ['Soft', false],
   ]);
 });

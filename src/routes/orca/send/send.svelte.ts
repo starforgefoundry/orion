@@ -250,7 +250,11 @@ export class SendManager {
   };
 
   choose = (id: string) => {
-    this.request = this.results.find((request) => request.id === id);
+    this.select(this.results.find((request) => request.id === id));
+  };
+
+  private select = (request: Request | undefined) => {
+    this.request = request;
     this.holdForPayment = this.request?.hold_for_payment ?? true;
     this.sendQuote = false;
     this.searching = false;
@@ -357,6 +361,7 @@ export class SendManager {
       return plate;
     });
     this.upload = upload;
+    if (!this.request && upload.request) this.select(upload.request);
   }
 
   private async loadPrinters() {

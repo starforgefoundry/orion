@@ -118,6 +118,10 @@ export type SubmitJob = {
   /** The filaments that the job can use. Without it, autoplate uses the list in its settings */
   filaments?: OrderFilament[];
   files: SubmitFile[];
+  /** Names and values for the 3MF metadata of each project. OrcaSlicer keeps them in the sliced file */
+  metadata?: {
+    [key: string]: string;
+  };
   /** Without it, the job gets the name of its first file */
   name?: string;
   /** Text of the customer */

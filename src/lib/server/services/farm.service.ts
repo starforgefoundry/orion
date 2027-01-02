@@ -55,7 +55,7 @@ function printerStatus(printer: FarmPrinter): PrinterStatus {
   const { connection, not_live_ms = 0, report_age_ms = Infinity, checks, errors, mode } = printer;
   if (connection !== 'live' && not_live_ms >= OFFLINE_AFTER_MS) return PRINTER_STATUS.OFFLINE;
   if (report_age_ms >= STALE_AFTER_MS) return PRINTER_STATUS.STALE;
-  if (checks.length > 0) return PRINTER_STATUS.CHECK;
+  if (checks.length > 0 && mode !== 'observe') return PRINTER_STATUS.CHECK;
   if (errors.some((error) => error.level === 'stop' || error.actions.length > 0)) {
     return PRINTER_STATUS.ERROR;
   }

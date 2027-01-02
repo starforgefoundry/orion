@@ -132,7 +132,6 @@ export function plateView(overrides: Partial<PlateView> = {}): PlateView {
     copies: 1,
     status: 'queued',
     hold: null,
-    brim: false,
     priced: true,
     plannedSeconds: 3600,
     filaments: [],

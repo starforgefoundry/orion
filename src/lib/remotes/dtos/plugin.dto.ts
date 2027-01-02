@@ -70,7 +70,6 @@ export const publishPresetDto = v.pipe(
     product_id: v.optional(text),
     inherits: text,
     settings: v.record(v.string(), v.unknown()),
-    confirm_brim: v.optional(v.boolean(), false),
   }),
   v.check(
     (dto) => dto.kind !== PRESET_KIND.FILAMENT || dto.product_id !== undefined,

@@ -3,7 +3,7 @@ import { paginate, type PageRequest } from '$lib/server/db/pagination';
 import { BaseRepository } from '$lib/server/repositories/base.repository';
 import { isGroupCode, payerOf } from '$lib/server/repositories/billing-code.repository';
 import { CLOSED_STATUSES, PRINT_REQUEST_STATUS } from '$lib/utils/print-request';
-import { and, count, desc, eq, ilike, inArray, lte, not, or } from 'drizzle-orm';
+import { and, count, desc, eq, ilike, inArray, lte, not, or, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { DateTime } from 'luxon';
 
@@ -105,23 +105,29 @@ export class PrintRequestRepository extends BaseRepository {
 
   /** The newest requests that are not closed, for the send dialog. */
   async getOpen(query: string, limit: number) {
+    const text = `%${query.trim()}%`;
+    return await this.findOpen(
+      limit,
+      or(
+        ilike(schema.printRequest.projectName, text),
+        ilike(schema.printRequest.customerName, text),
+      ),
+    );
+  }
+
+  async getOpenById(id: string) {
+    const [request] = await this.findOpen(1, eq(schema.printRequest.id, id));
+    return request;
+  }
+
+  private async findOpen(limit: number, condition: SQL | undefined) {
     const rows = await this.db
       .select()
       .from(schema.printRequest)
       .leftJoin(schema.payment, eq(schema.printRequest.paymentId, schema.payment.id))
       .leftJoin(schema.billingCode, isGroupCode(schema.printRequest.billingCode))
       .leftJoin(schema.organization, eq(schema.billingCode.organizationId, schema.organization.id))
-      .where(
-        and(
-          not(inArray(schema.printRequest.status, CLOSED_STATUSES)),
-          query.trim() === ''
-            ? undefined
-            : or(
-                ilike(schema.printRequest.projectName, `%${query.trim()}%`),
-                ilike(schema.printRequest.customerName, `%${query.trim()}%`),
-              ),
-        ),
-      )
+      .where(and(not(inArray(schema.printRequest.status, CLOSED_STATUSES)), condition))
       .orderBy(desc(schema.printRequest.submissionDate))
       .limit(limit);
     return rows.map(({ print_request, payment, organization }) => ({

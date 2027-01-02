@@ -40,7 +40,7 @@ export interface paths {
         put?: never;
         /**
          * Add a printer
-         * @description OrionFarm signs in to the printer before it saves. The printer starts in the mode `control`, with the check `start_up` and a bed that is not clear, so nothing starts before staff look at it.
+         * @description OrionFarm signs in to the printer before it saves. The printer starts in the mode `control` with a bed that is not clear, so nothing starts before staff clear it.
          *     `422 printer_unreachable`: no connection, or the serial number is different. `422 access_code_refused`: the printer refuses the access code.
          */
         post: operations["addPrinter"];
@@ -164,7 +164,7 @@ export interface paths {
         get?: never;
         /**
          * Set the mode of a printer
-         * @description `observe` to `control` raises `check: start_up`. The end of `maintenance` sets the bed to `needs_clear`.
+         * @description The end of `observe` or `maintenance` sets a clear bed to `needs_clear`.
          *     `409 print_from_screen_runs`: a print with no job runs, and the mode is `maintenance` (2.2).
          */
         put: operations["setMode"];
@@ -436,17 +436,16 @@ export interface components {
             answers: components["schemas"]["CheckAnswer"][];
         };
         /** @enum {string} */
-        CheckReason: "start_unknown" | "print_unknown" | "print_found" | "start_up";
+        CheckReason: "start_unknown" | "print_unknown" | "print_found";
         /**
          * @description | Check | Answers |
          *     |---|---|
          *     | `start_unknown` | `did_not_start`, `printed`, `failed` |
          *     | `print_unknown` | `printed`, `failed`, `stopped` |
          *     | `print_found` | `stop` ("Stop it"), `keep` ("Let it print") |
-         *     | `start_up` | `checked` |
          * @enum {string}
          */
-        CheckAnswer: "did_not_start" | "printed" | "failed" | "stopped" | "stop" | "keep" | "checked";
+        CheckAnswer: "did_not_start" | "printed" | "failed" | "stopped" | "stop" | "keep";
         Bed: {
             state: components["schemas"]["BedState"];
             rev: number;

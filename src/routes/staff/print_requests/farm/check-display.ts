@@ -30,7 +30,6 @@ export const CHECK_DISPLAY: Record<
       { value: 'keep', label: 'Let it print' },
     ],
   },
-  start_up: { question: 'First connection', answers: [{ value: 'checked', label: 'Checked' }] },
 };
 
 const REPRINT = 'Reprint · #1';

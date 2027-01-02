@@ -17,6 +17,7 @@ import JSZip from 'jszip';
 import { access } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { REQUEST_METADATA } from '../utils/sliced-file';
 import { PrintProductService } from './print-product.service';
 
 const PROJECT_SETTINGS = 'Metadata/project_settings.config';
@@ -52,6 +53,16 @@ describeWithDatabase('PrintSubmissionService', () => {
     return plates[0].filaments[0];
   }
 
+  async function uploadForRequest(id: string) {
+    const zip = await JSZip.loadAsync(await readFixture('p1s-one-filament'));
+    zip.file(
+      '3D/3dmodel.model',
+      `<model><metadata name="${REQUEST_METADATA}">${id}</metadata></model>`,
+    );
+    const contents = await zip.generateAsync({ type: 'uint8array' });
+    return await farm.submissions.upload(toStream(contents), 'part.3mf', STAFF);
+  }
+
   describe('upload', () => {
     it('stores a file one time, under its hash', async () => {
       const [first, second] = [await farm.upload(), await farm.upload()];
@@ -59,6 +70,14 @@ describeWithDatabase('PrintSubmissionService', () => {
       expect(second.upload_id).toBe(first.upload_id);
       const path = join(process.env.STORAGE_DIR!, 'print-plates', `${first.sha256}.gcode.3mf`);
       await expect(access(path)).resolves.toBeUndefined();
+    });
+
+    it('finds the open request of the project', async () => {
+      const open = await farm.addRequest();
+      const closed = await farm.addRequest({ status: PRINT_REQUEST_STATUS.CANCELED });
+
+      expect((await uploadForRequest(open.id)).request).toMatchObject({ id: open.id });
+      expect((await uploadForRequest(closed.id)).request).toBeUndefined();
     });
 
     it('refuses a file that is not sliced', async () => {

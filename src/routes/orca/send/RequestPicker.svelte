@@ -67,7 +67,13 @@
         onfocus={() => (send.searching = true)}
       >
         {#snippet child({ props })}
-          <InputGroup.Input {...props} placeholder="Search requests" aria-label="Search requests" />
+          <InputGroup.Input
+            {...props}
+            placeholder="Search requests"
+            aria-label="Search requests"
+            autocorrect="off"
+            spellcheck={false}
+          />
         {/snippet}
       </Combobox.Input>
     </InputGroup.Root>

@@ -65,31 +65,7 @@ type Catalog = { profiles: FilamentProfile[]; prices: Map<string, ProductPrices>
 export class PrintSubmissionService extends BaseService {
   async listRequests(query: string): Promise<Schemas['RequestList']> {
     const requests = await this.printRequestRepository.getOpen(query, MAX_LISTED_REQUESTS);
-    const ids = requests.map((request) => request.id);
-    const [plates, files] = await Promise.all([
-      this.printPlateRepository.getByRequests(ids).then((stored) => withFarmJobs(this, stored)),
-      this.printPlateFileRepository.getProjectFiles(ids),
-    ]);
-    return {
-      requests: requests.map((request) => ({
-        id: request.id,
-        project_name: request.projectName,
-        customer_name: request.customerName,
-        status: request.status as Schemas['RequestStatus'],
-        is_quote: request.isQuote,
-        quote_version: request.payment?.quoteVersion ?? 0,
-        payment_status: request.payment?.status,
-        payer: request.organization ? 'organization' : 'customer',
-        organization_name: request.organization?.name,
-        hold_for_payment: request.holdForPayment,
-        plates: plates
-          .filter(({ plate }) => plate.printRequestId === request.id)
-          .map(toPluginPlate),
-        project_files: newestOfEachModel(
-          files.filter((file) => file.printRequestId === request.id),
-        ),
-      })),
-    };
+    return { requests: await toPluginRequests(this, requests) };
   }
 
   private async receive(body: ReadableStream<Uint8Array>) {
@@ -122,19 +98,24 @@ export class PrintSubmissionService extends BaseService {
     fileName: string,
     actor: string,
   ): Promise<Schemas['Upload']> {
-    const file = await this.withUpload(body, async (received) => {
+    const { file, printRequestId } = await this.withUpload(body, async (received) => {
       const sliced = await readSlicedFile(storagePath(received.key)).catch((error: unknown) => {
         if (error instanceof InvalidSlicedFileError) {
           throw new PluginError('invalid_file', error.message);
         }
         throw error;
       });
-      return await this.inTransaction((repositories) =>
+      const file = await this.inTransaction((repositories) =>
         repositories.printPlateFileRepository.store(received, sliced, fileName, actor),
       );
+      return { file, printRequestId: sliced.printRequestId };
     });
 
     const catalog = await getCatalog(this);
+    const request = printRequestId
+      ? await this.printRequestRepository.getOpenById(printRequestId)
+      : undefined;
+    const [pluginRequest] = request ? await toPluginRequests(this, [request]) : [];
     return {
       upload_id: file.id,
       sha256: file.sha256,
@@ -142,6 +123,7 @@ export class PrintSubmissionService extends BaseService {
       printer_model: file.printerModel,
       nozzle: file.nozzle,
       plates: file.plates.map((plate) => toManifest(plate, file.printerModel, catalog)),
+      request: pluginRequest,
     };
   }
 
@@ -326,6 +308,35 @@ async function isSaved(repos: ServiceRepositories, { submission_id }: Submission
   return (await repos.printPlateRepository.getBySubmission(submission_id)).length > 0;
 }
 
+type OpenRequest = Awaited<
+  ReturnType<ServiceRepositories['printRequestRepository']['getOpen']>
+>[number];
+
+async function toPluginRequests(
+  repos: ServiceRepositories,
+  requests: OpenRequest[],
+): Promise<Schemas['Request'][]> {
+  const ids = requests.map((request) => request.id);
+  const [plates, files] = await Promise.all([
+    repos.printPlateRepository.getByRequests(ids).then((stored) => withFarmJobs(repos, stored)),
+    repos.printPlateFileRepository.getProjectFiles(ids),
+  ]);
+  return requests.map((request) => ({
+    id: request.id,
+    project_name: request.projectName,
+    customer_name: request.customerName,
+    status: request.status as Schemas['RequestStatus'],
+    is_quote: request.isQuote,
+    quote_version: request.payment?.quoteVersion ?? 0,
+    payment_status: request.payment?.status,
+    payer: request.organization ? 'organization' : 'customer',
+    organization_name: request.organization?.name,
+    hold_for_payment: request.holdForPayment,
+    plates: plates.filter(({ plate }) => plate.printRequestId === request.id).map(toPluginPlate),
+    project_files: newestOfEachModel(files.filter((file) => file.printRequestId === request.id)),
+  }));
+}
+
 async function getCatalog(repos: ServiceRepositories): Promise<Catalog> {
   const profiles = filamentProfiles(await repos.printProfileRepository.getAll());
   const productIds = [...new Set(profiles.map((profile) => profile.product.id))];
@@ -405,7 +416,6 @@ async function planPlates(
         ownerEmail: 'ownerEmail' in owner ? owner.ownerEmail : null,
         copies: selection.copies,
         plannedSeconds: sliced.seconds,
-        brim: sliced.brim,
         options: submission ? toOptions(submission.options) : DEFAULT_OPTIONS,
         quoteVersion: priced ? (request.payment?.quoteVersion ?? 0) + 1 : null,
         submissionId: submission?.submission_id ?? '',
@@ -536,7 +546,6 @@ function toManifest(
     name: plate.name,
     seconds: plate.seconds,
     milligrams: plate.filaments.reduce((total, filament) => total + filament.milligrams, 0),
-    brim: plate.brim,
     filaments: plate.filaments.map((filament) => {
       const { exact, choices } = matchFilament(filament, printerModel, profiles);
       return {

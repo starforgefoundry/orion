@@ -42,22 +42,22 @@
   {#if printer}
     <PrinterCard {farm} {printer} inDialog />
     {#if job}
-      <div class="mx-3 mt-3 border-t pt-3"><FilamentList filaments={job.filaments} /></div>
+      <div class="mx-4 mt-3 border-t pt-3"><FilamentList filaments={job.filaments} /></div>
     {/if}
     {#each printer.errors as error (error.id)}
-      <div class="mx-3 mt-3 flex justify-between gap-4 border-t pt-3">
+      <div class="mx-4 mt-3 flex justify-between gap-4 border-t pt-3">
         <span>{error.text}</span><span class="shrink-0 tabular-nums">{error.code}</span>
       </div>
     {/each}
     {#if external}
-      <div class="mx-3 mt-3 flex items-center justify-between border-t pt-3">
+      <div class="mx-4 mt-3 flex items-center justify-between border-t pt-3">
         <span>External spool</span>
         <Button size="sm" variant="outline" onclick={() => openSlot(printer, external)}
           >{slotName(external)}</Button
         >
       </div>
     {/if}
-    <label class="mx-3 mt-3 flex cursor-pointer items-center justify-between border-t pt-3">
+    <label class="mx-4 mt-3 flex cursor-pointer items-center justify-between border-t pt-3">
       Maintenance mode
       <Switch
         disabled={off || printsFromScreen}

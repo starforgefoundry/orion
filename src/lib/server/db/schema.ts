@@ -400,7 +400,6 @@ export const printPlate = pgTable(
     ownerEmail: text('owner_email'),
     copies: integer('copies').notNull(),
     plannedSeconds: integer('planned_seconds').notNull(),
-    brim: boolean('brim').notNull(),
     options: jsonb('options').$type<PrintOptions>().notNull(),
     // The first version of the bill that has this plate. Empty: the plate has no price.
     quoteVersion: integer('quote_version'),

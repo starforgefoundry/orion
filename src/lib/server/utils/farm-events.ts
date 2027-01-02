@@ -66,7 +66,7 @@ const farmEvent = v.variant('type', [
   v.object({
     type: v.literal(FARM_EVENT.PRINTER_CHECK),
     ...printer,
-    reason: v.picklist(['start_unknown', 'print_unknown', 'print_found', 'start_up']),
+    reason: v.picklist(['start_unknown', 'print_unknown', 'print_found']),
   }),
   v.object({
     type: v.literal(FARM_EVENT.PRINTER_CONNECTION),

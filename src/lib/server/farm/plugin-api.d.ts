@@ -110,7 +110,6 @@ export interface paths {
          * Publish a preset
          * @description A publish replaces the hosted preset of this kind and printer model.
          *     For `filament`, Orion makes one preset for each colour of the product.
-         *     `409 brim_on`: a process preset has a `brim_type` that is not `no_brim`. The plugin asks the staff member, then sends the call again with `confirm_brim = true`.
          */
         post: operations["publishPreset"];
         delete?: never;
@@ -274,7 +273,6 @@ export interface components {
          *     | `request_not_found`, `upload_not_found`, `product_not_found` | 404 | |
          *     | `request_closed` | 409 | The request is Picked Up or Canceled. |
          *     | `quote_version_changed` | 409 | `quote_version` is not the current version of the request. |
-         *     | `brim_on` | 409 | The process preset has a brim, and `confirm_brim` is not `true`. |
          *     | `farm_off` | 409 | The farm is off in the Orion settings, so Orion accepts no new file and no new plate. The plugin shows its own short text. |
          *     | `file_too_large` | 413 | |
          *     | `invalid_file` | 422 | Not a sliced 3MF, no sliced plate, or a printer model that the farm does not have |
@@ -283,7 +281,7 @@ export interface components {
          *     | `wrong_target` | 422 | The target printer is not known, or it has a different model. |
          * @enum {string}
          */
-        ErrorCode: "invalid_request" | "authorization_pending" | "slow_down" | "access_denied" | "expired_token" | "invalid_grant" | "unauthorized" | "not_staff" | "request_not_found" | "upload_not_found" | "product_not_found" | "request_closed" | "quote_version_changed" | "brim_on" | "farm_off" | "file_too_large" | "invalid_file" | "no_match" | "invalid_material" | "wrong_target";
+        ErrorCode: "invalid_request" | "authorization_pending" | "slow_down" | "access_denied" | "expired_token" | "invalid_grant" | "unauthorized" | "not_staff" | "request_not_found" | "upload_not_found" | "product_not_found" | "request_closed" | "quote_version_changed" | "farm_off" | "file_too_large" | "invalid_file" | "no_match" | "invalid_material" | "wrong_target";
         DeviceAuthorizationRequest: {
             /** @description The name of the computer. Staff see it in the list of tokens. */
             device_name: string;
@@ -356,7 +354,7 @@ export interface components {
          * @description Equal to the folder name and the `type` field of an OrcaSlicer preset.
          * @enum {string}
          */
-        PresetKind: "machine" | "filament" | "process";
+        PresetKind: "machine" | "filament";
         PublishPreset: {
             kind: components["schemas"]["PresetKind"];
             printer_model: string;
@@ -368,7 +366,6 @@ export interface components {
             settings: {
                 [key: string]: unknown;
             };
-            confirm_brim?: boolean;
         };
         PublishResult: {
             names: string[];
@@ -470,6 +467,8 @@ export interface components {
             /** @description The nozzle diameter of the sliced file, for example `0.4`. */
             nozzle: string;
             plates: components["schemas"]["PlateManifest"][];
+            /** @description The open request that Autoplate made the project for. The dialog selects it. */
+            request?: components["schemas"]["Request"];
         };
         PlateManifest: {
             /** @description The N of `Metadata/plate_N.gcode`. */
@@ -480,8 +479,6 @@ export interface components {
             seconds: number;
             /** @description The sum of the filaments. */
             milligrams: number;
-            /** @description `true`: the dialog shows the brim warning. */
-            brim: boolean;
             filaments: components["schemas"]["FilamentManifest"][];
         };
         FilamentManifest: {
@@ -817,34 +814,18 @@ export interface operations {
                      *           }
                      *         },
                      *         {
-                     *           "kind": "process",
-                     *           "name": "Farm P1S 0.20mm",
-                     *           "printer_model": "P1S",
-                     *           "content": {
-                     *             "type": "process",
-                     *             "name": "Farm P1S 0.20mm",
-                     *             "from": "User",
-                     *             "instantiation": "true",
-                     *             "inherits": "0.20mm Standard @BBL X1C",
-                     *             "print_settings_id": "Farm P1S 0.20mm",
-                     *             "brim_type": "no_brim",
-                     *             "time_cost": "0",
-                     *             "version": "2.5.0.0"
-                     *           }
-                     *         },
-                     *         {
                      *           "kind": "filament",
-                     *           "name": "Bambu Lab PLA Basic Cobalt P1S",
+                     *           "name": "Bambu PLA Basic Cobalt P1S",
                      *           "printer_model": "P1S",
                      *           "material_id": "6a1d5c0e-2f6f-4f38-9b55-0a2c1f7e4d21",
                      *           "content": {
                      *             "type": "filament",
-                     *             "name": "Bambu Lab PLA Basic Cobalt P1S",
+                     *             "name": "Bambu PLA Basic Cobalt P1S",
                      *             "from": "User",
                      *             "instantiation": "true",
                      *             "inherits": "Bambu PLA Basic @BBL X1C",
                      *             "filament_settings_id": [
-                     *               "Bambu Lab PLA Basic Cobalt P1S"
+                     *               "Bambu PLA Basic Cobalt P1S"
                      *             ],
                      *             "default_filament_colour": [
                      *               "#255AAC"
@@ -910,8 +891,8 @@ export interface operations {
                     /**
                      * @example {
                      *       "names": [
-                     *         "Bambu Lab PLA Basic Cobalt P1S",
-                     *         "Bambu Lab PLA Basic White P1S"
+                     *         "Bambu PLA Basic Cobalt P1S",
+                     *         "Bambu PLA Basic White P1S"
                      *       ]
                      *     }
                      */
@@ -1071,11 +1052,10 @@ export interface operations {
                      *           "name": "Arm left",
                      *           "seconds": 5400,
                      *           "milligrams": 42300,
-                     *           "brim": false,
                      *           "filaments": [
                      *             {
                      *               "filament_index": 0,
-                     *               "preset_name": "_local/orionfarm/Bambu Lab PLA Basic Cobalt P1S",
+                     *               "preset_name": "_local/orionfarm/Bambu PLA Basic Cobalt P1S",
                      *               "filament_type": "PLA",
                      *               "color_hex": "#255AAC",
                      *               "milligrams": 30100,

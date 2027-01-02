@@ -21,7 +21,7 @@ export function needsMaterial({ state }: PrinterSlotView) {
 
 export function slotText({ state, material, reported }: PrinterSlotView) {
   if (state === 'empty') return { name: 'Empty', type: undefined, colorHex: undefined };
-  const type = material?.materialType ?? reported?.type;
+  const type = reported?.type ?? material?.materialType;
   const colorHex = material?.colorHex ?? reported?.colorHex;
   return { name: material?.colorName ?? 'Unknown', type, colorHex };
 }
