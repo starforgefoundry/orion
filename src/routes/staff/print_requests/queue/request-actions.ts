@@ -8,7 +8,10 @@ import {
 } from '$lib/remotes/endpoints/print-request.remote';
 import { PAYMENT_STATUS } from '$lib/utils/billing';
 import { PRINT_REQUEST_STATUS, type PrintRequestStatus } from '$lib/utils/print-request';
+import { isHttpError } from '@sveltejs/kit';
 import { toast } from 'svelte-sonner';
+
+const CONFLICT = 409;
 
 export const STATUS = PRINT_REQUEST_STATUS;
 
@@ -50,15 +53,47 @@ export async function changeStatus(request: RequestSummary, status: PrintRequest
   }
 
   try {
-    await updatePrintRequestStatus({ id: request.id, status }).updates(
-      getPrintRequests().withOverride((current) =>
-        current.map((item) => (item.id === request.id ? { ...item, status } : item)),
-      ),
-      getPrintRequestById(request.id),
-    );
+    await sendStatus(request, status);
     return true;
-  } catch {
-    toast.error('Failed to update print request status.');
+  } catch (error) {
+    if (status === STATUS.DONE && isHttpError(error, CONFLICT)) {
+      return await markUnfinishedReady(request, error.body.message);
+    }
+    reportStatusError(error);
+    return false;
+  }
+}
+
+function sendStatus({ id }: RequestSummary, status: PrintRequestStatus, confirmUnfinished = false) {
+  return updatePrintRequestStatus({ id, status, confirmUnfinished }).updates(
+    getPrintRequests().withOverride((current) =>
+      current.map((item) => (item.id === id ? { ...item, status } : item)),
+    ),
+    getPrintRequestById(id),
+  );
+}
+
+function reportStatusError(error: unknown) {
+  toast.error('Failed to update print request status.', {
+    description: isHttpError(error, CONFLICT) ? error.body.message : undefined,
+  });
+}
+
+/** The server refuses "ready" while a plate is not done, until staff confirm it. */
+async function markUnfinishedReady(request: RequestSummary, reason: string) {
+  const confirmed = await modalManager.confirm({
+    title: 'Mark as Ready?',
+    prompt: `${reason}.`,
+    confirmText: 'Mark Ready',
+    variant: 'destructive',
+  });
+  if (!confirmed) return false;
+
+  try {
+    await sendStatus(request, STATUS.DONE, true);
+    return true;
+  } catch (error) {
+    reportStatusError(error);
     return false;
   }
 }

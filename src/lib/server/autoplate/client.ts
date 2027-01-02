@@ -82,6 +82,38 @@ export type SubmitFile = {
   id: string;
   quantity: number;
 };
+export type OrderPrinterFilament = {
+  /** A filament of this job */
+  id: string;
+  /** The system preset in OrcaSlicer. Without it, autoplate selects one */
+  inherits?: string;
+  /** The filament preset that OrcaSlicer selects when it opens a project */
+  preset?: string;
+  /** Values of OrcaSlicer that replace the ones of the system preset */
+  settings?: {
+    [key: string]: unknown;
+  };
+};
+export type OrderPrinter = {
+  /** The filament presets of this printer. Without one, autoplate selects a system preset */
+  filaments?: OrderPrinterFilament[];
+  /** The system preset in OrcaSlicer, with its nozzle, such as Bambu Lab P1S 0.4 nozzle */
+  machine: string;
+  /** Values of OrcaSlicer that replace the ones of machine. Each value is a text or a list of texts */
+  machineSettings?: {
+    [key: string]: unknown;
+  };
+  /** The name in the result, different for each printer */
+  name: string;
+  /** The printer preset that OrcaSlicer selects when it opens a project. Without it, the system preset */
+  preset?: string;
+  /** The standard print profile. Without it, the profile that the vendor recommends */
+  profile?: string;
+  /** Values of OrcaSlicer that replace the ones of profile */
+  profileSettings?: {
+    [key: string]: unknown;
+  };
+};
 export type SubmitJob = {
   /** The filaments that the job can use. Without it, autoplate uses the list in its settings */
   filaments?: OrderFilament[];
@@ -90,8 +122,8 @@ export type SubmitJob = {
   name?: string;
   /** Text of the customer */
   notes?: string;
-  /** The printers that the job can use. Without it, the job can use all */
-  printers?: string[];
+  /** The printers that the job can use, the preferred one first. Without it, autoplate uses the list in its settings */
+  printers?: OrderPrinter[];
   /** Names that must not go to the model */
   redact?: string[];
 };

@@ -4,6 +4,10 @@ import {
   getPrintRequestById,
   getPrintRequestDownloadUrl,
 } from '$lib/remotes/endpoints/print-request.remote';
+import { getFarmSettings } from '$lib/remotes/endpoints/farm-settings.remote';
+import { getRequestPlates } from '$lib/remotes/endpoints/print-queue.remote';
+import { PLATE_STATUS, type PlateStatus } from '$lib/utils/print-farm';
+import { factory } from '../../../../test/factory';
 import { PAYMENT_STATUS, type PaymentStatus } from '$lib/utils/billing';
 import { PRINT_REQUEST_STATUS, type PrintRequestStatus } from '$lib/utils/print-request';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,6 +15,13 @@ import { cancelRequest, changeStatus } from './request-actions';
 import { BILLING_TYPE, REQUEST_DETAIL_TABS, RequestDetail } from './request-detail.svelte';
 
 vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
+vi.mock('$app/state', () => ({
+  page: { url: new URL('https://orion.test/staff/print_requests/farm/queue?printer=p1s-1&id=1') },
+}));
+vi.mock('$lib/remotes/endpoints/farm-settings.remote', () => ({ getFarmSettings: vi.fn() }));
+vi.mock('$lib/remotes/endpoints/print-queue.remote', () => ({ getRequestPlates: vi.fn() }));
+vi.mock('$lib/remotes/endpoints/print-payment.remote', () => ({}));
+vi.mock('../farm/farm.svelte', () => ({ FARM_POLL_MS: 0 }));
 
 vi.mock('$lib/remotes/endpoints/autoplate.remote', () => ({
   getAutoplateJob: vi.fn(),
@@ -41,6 +52,8 @@ type RequestShape = {
   isQuote?: boolean;
   payment?: PaymentStatus;
   fileNames?: string[];
+  plates?: PlateStatus[];
+  feeEditable?: boolean;
 };
 
 function detailFor({
@@ -48,7 +61,15 @@ function detailFor({
   isQuote = false,
   payment,
   fileNames = [],
+  plates,
+  feeEditable = true,
 }: RequestShape) {
+  vi.mocked(getFarmSettings).mockReturnValue({
+    current: { enabled: !!plates },
+  } as unknown as ReturnType<typeof getFarmSettings>);
+  vi.mocked(getRequestPlates).mockReturnValue({
+    current: { plates: plates?.map((status) => factory.plateView({ status })), feeEditable },
+  } as unknown as ReturnType<typeof getRequestPlates>);
   vi.mocked(getPrintRequestById).mockReturnValue({
     current: {
       id: REQUEST_ID,
@@ -143,7 +164,7 @@ describe(RequestDetail.name, () => {
       expect.objectContaining({ id: REQUEST_ID }),
       PRINT_REQUEST_STATUS.PICKED_UP,
     );
-    expect(goto).toHaveBeenCalled();
+    expect(goto).toHaveBeenCalledWith('?printer=p1s-1', expect.anything());
     expect(onClose).toHaveBeenCalled();
     expect(detail.updatingStatus).toBe(false);
   });
@@ -155,6 +176,40 @@ describe(RequestDetail.name, () => {
     await detail.cancel();
 
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  describe('with plates', () => {
+    it('sends the price of Orion in place of a typed price', () => {
+      const { detail } = detailFor({ plates: [PLATE_STATUS.HELD] });
+
+      expect(detail.canSendBill).toBe(true);
+      expect(detail.canHoldForPayment).toBe(true);
+      expect(detail.canTypePayment).toBe(false);
+    });
+
+    it('sends no price after the payment', () => {
+      const { detail } = detailFor({ plates: [PLATE_STATUS.DONE], feeEditable: false });
+
+      expect(detail.canSendBill).toBe(false);
+      expect(detail.canHoldForPayment).toBe(false);
+    });
+
+    it('asks staff to look at the parts when each plate is done', () => {
+      const status = PRINT_REQUEST_STATUS.PRINTING;
+      const { DONE, CANCELED, PRINTING } = PLATE_STATUS;
+
+      expect(detailFor({ status, plates: [DONE, CANCELED] }).detail.needsCheck).toBe(true);
+      expect(detailFor({ status, plates: [DONE, PRINTING] }).detail.needsCheck).toBe(false);
+      expect(detailFor({ status, plates: [CANCELED] }).detail.needsCheck).toBe(false);
+    });
+
+    it('opens the plates first, until staff select a tab', () => {
+      const { detail } = detailFor({ plates: [PLATE_STATUS.HELD] });
+      expect(detail.activeTab).toBe(REQUEST_DETAIL_TABS.PLATES);
+
+      detail.activeTab = REQUEST_DETAIL_TABS.FILES;
+      expect(detail.activeTab).toBe(REQUEST_DETAIL_TABS.FILES);
+    });
   });
 
   describe('fuckmeshUrl', () => {

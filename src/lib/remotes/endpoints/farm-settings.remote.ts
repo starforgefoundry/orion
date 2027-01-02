@@ -1,5 +1,10 @@
 import { command, query } from '$app/server';
-import { answerDeviceDto, bindButtonDto, deviceCodeDto } from '$lib/remotes/dtos/print-farm.dto';
+import {
+  answerDeviceDto,
+  bindButtonDto,
+  deviceCodeDto,
+  farmSettingsDto,
+} from '$lib/remotes/dtos/print-farm.dto';
 import { staffOnly, verifyAuth } from '$lib/server/remote-utils';
 import { farmService } from '$lib/server/services/farm.service';
 import { pluginAuthService } from '$lib/server/services/plugin-auth.service';
@@ -8,6 +13,14 @@ import { settingsService } from '$lib/server/services/settings.service';
 import * as v from 'valibot';
 
 export const getFarmSettings = query(staffOnly(() => settingsService.get('farm')));
+
+export const setFarmSettings = command(
+  farmSettingsDto,
+  staffOnly(async (dto) => {
+    await farmService.setEnabled(dto.enabled, verifyAuth().email);
+    await getFarmSettings().refresh();
+  }),
+);
 
 export const getPrintProfiles = query(staffOnly(() => printProfileService.getProfiles()));
 

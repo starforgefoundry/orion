@@ -41,7 +41,7 @@ export class KanbanDrag<Column extends string> {
   overColumn = $state<Column | null>(null);
   isTouchDragging = $state(false);
 
-  #columns: readonly Column[];
+  #columns: () => readonly Column[];
   #fromColumn: Column | null = null;
   #onDrop: DropHandler<Column>;
   #scrollContainer?: HTMLElement;
@@ -49,7 +49,7 @@ export class KanbanDrag<Column extends string> {
   #pointer = { x: 0, y: 0 };
   #scrollTimer?: ReturnType<typeof setInterval>;
 
-  constructor(columns: readonly Column[], onDrop: DropHandler<Column>) {
+  constructor(columns: () => readonly Column[], onDrop: DropHandler<Column>) {
     this.#columns = columns;
     this.#onDrop = onDrop;
   }
@@ -197,7 +197,7 @@ export class KanbanDrag<Column extends string> {
 
   // The DOM attribute is an untyped string, so only accept ids this board was configured with
   #isColumn(value: string): value is Column {
-    return (this.#columns as readonly string[]).includes(value);
+    return (this.#columns() as readonly string[]).includes(value);
   }
 
   // Shared

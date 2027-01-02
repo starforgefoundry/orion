@@ -1,3 +1,4 @@
+import { dev } from '$app/environment';
 import { env } from '$env/dynamic/private';
 import { HTTP_STATUS } from '$lib/http';
 import { BaseRepository } from '$lib/server/repositories/base.repository';
@@ -10,7 +11,13 @@ const RETRY_AFTER_HEADER = 'retry-after';
 export type Email = { to: string; sender: EmailSender; subject: string; html: string };
 
 export class ResendRepository extends BaseRepository {
+  /** A development server has no key, so it skips the email. */
   async send({ to, sender, subject, html }: Email) {
+    if (dev && !env.RESEND_API_KEY) {
+      console.warn(`RESEND_API_KEY is not configured, skipped the email "${subject}"`);
+      return;
+    }
+
     const response = await fetch(RESEND_EMAILS_URL, {
       method: 'POST',
       headers: {

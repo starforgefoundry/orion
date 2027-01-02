@@ -1,5 +1,4 @@
 import type { EnumValue } from '$lib/utils/enum';
-import { goto } from '$app/navigation';
 import { errorDescription } from '$lib/frontend/form-submit';
 import { modalManager } from '$lib/frontend/modal-manager.svelte';
 import { cancelAutoplateJob, getAutoplateJob } from '$lib/remotes/endpoints/autoplate.remote';
@@ -27,8 +26,11 @@ import {
   STATUS,
   unmarkPickedUp,
 } from './request-actions';
+import { RequestPlates } from './request-plates.svelte';
+import { showRequestInUrl } from './request-url';
 
 export const REQUEST_DETAIL_TABS = {
+  PLATES: 'plates',
   AUTOPLATE: 'autoplate',
   FILES: 'files',
   COMMENTS: 'comments',
@@ -43,6 +45,7 @@ export class RequestDetail {
   updatingStatus = $state(false);
   cancelingAutoplate = $state(false);
   readonly quantities = new QuantityEditor();
+  readonly plates = new RequestPlates(() => this.requestId);
 
   readonly query = $derived(getPrintRequestById(this.requestId));
   readonly autoplate = $derived(getAutoplateJob(this.requestId));
@@ -71,6 +74,7 @@ export class RequestDetail {
   }
 
   get defaultTab(): RequestDetailTab {
+    if (this.plates.exist) return REQUEST_DETAIL_TABS.PLATES;
     return this.hasAutoplate ? REQUEST_DETAIL_TABS.AUTOPLATE : REQUEST_DETAIL_TABS.FILES;
   }
 
@@ -135,9 +139,35 @@ export class RequestDetail {
     );
   }
 
+  /** The form of the payment is only for a request with no plates. */
+  get canTypePayment() {
+    return !this.plates.exist && (this.canEditPayment || this.canCreatePayment);
+  }
+
   get canCreatePayment() {
     const request = this.request;
     return !!request && !request.payment && request.status !== STATUS.CANCELED;
+  }
+
+  /** Orion makes the price of the plates, so staff only send it. */
+  get canSendBill() {
+    const request = this.request;
+    return (
+      this.plates.exist &&
+      !!this.plates.data?.feeEditable &&
+      !!request &&
+      !isClosed(request) &&
+      request.payment?.status !== PAYMENT_STATUS.CANCELED
+    );
+  }
+
+  get canHoldForPayment() {
+    return this.canSendBill && this.billingType === BILLING_TYPE.PAYMENT;
+  }
+
+  /** Each plate is done, and staff did not look at the parts. */
+  get needsCheck() {
+    return this.request?.status === STATUS.PRINTING && this.plates.allDone;
   }
 
   get canCancel() {
@@ -183,16 +213,29 @@ export class RequestDetail {
   get hasFooterActions() {
     return (
       this.canCancel ||
-      this.canEditPayment ||
-      this.canCreatePayment ||
+      this.canSendBill ||
+      this.canTypePayment ||
       this.readyForPickup ||
       this.pickedUp
     );
   }
 
   close() {
-    goto('?', { replaceState: true, noScroll: true, keepFocus: true });
+    showRequestInUrl(null);
     this.onClose();
+  }
+
+  /** Closes the dialog for a link to a different page. */
+  leave() {
+    this.onClose();
+  }
+
+  async markReady() {
+    if (this.request) await changeStatus(this.request, STATUS.DONE);
+  }
+
+  async sendBill() {
+    if (this.request) await this.plates.sendBill(this.billingType, this.request.email);
   }
 
   async markPickedUp() {

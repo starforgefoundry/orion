@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { Button } from '$lib/components/ui/button';
   import * as Alert from '$lib/components/ui/alert';
   import { Spinner } from '$lib/components/ui/spinner';
   import * as Tabs from '$lib/components/ui/tabs';
@@ -8,11 +9,14 @@
   import { DESKTOP_BREAKPOINT, IsMobile } from '$lib/hooks/is-mobile.svelte';
   import FileWarningIcon from '@lucide/svelte/icons/file-warning';
   import Printer3dIcon from '@lucide/svelte/icons/printer-3d';
+  import { CHECK_PARTS, plateCount } from '../farm/farm-display';
+  import ProjectFiles from './ProjectFiles.svelte';
   import RequestAutoplateTab from './RequestAutoplateTab.svelte';
   import RequestComments from './RequestComments.svelte';
   import RequestDetailFooter from './RequestDetailFooter.svelte';
   import RequestFacts from './RequestFacts.svelte';
   import RequestFilesTab from './RequestFilesTab.svelte';
+  import RequestPlatesTab from './RequestPlatesTab.svelte';
   import StatusIndicator from './StatusIndicator.svelte';
   import { REQUEST_DETAIL_TABS, RequestDetail } from './request-detail.svelte';
   import { REQUEST_STATUS_DISPLAY } from './utils';
@@ -28,6 +32,7 @@
     () => requestId,
     () => onClose(),
   );
+  detail.plates.poll();
   /** On desktop the hidden tab keeps its space, so the dialog does not change its height. */
   const panelStyle = $derived(belowDesktop.current ? undefined : 'display: block !important');
   const activeTab = $derived(
@@ -51,7 +56,10 @@
 >
   {#snippet headerActions()}
     {#if detail.request}
-      <StatusIndicator display={REQUEST_STATUS_DISPLAY[detail.request.status]} size="lg" />
+      <StatusIndicator
+        display={detail.needsCheck ? CHECK_PARTS : REQUEST_STATUS_DISPLAY[detail.request.status]}
+        size="lg"
+      />
     {/if}
   {/snippet}
 
@@ -66,12 +74,25 @@
               <Alert.Description>{detail.quoteNotice.description}</Alert.Description>
             </Alert.Root>
           {/if}
+          {#if detail.needsCheck}
+            <div
+              class="flex items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm font-medium"
+            >
+              <span>{plateCount(detail.plates.plates.length)} done</span>
+              <Button size="sm" onclick={() => detail.markReady()}>Ready</Button>
+            </div>
+          {/if}
           <RequestFacts {detail} {request} />
           <Tabs.Root
             bind:value={() => activeTab, (tab) => (detail.activeTab = tab)}
             class="flex flex-1 flex-col"
           >
             <Tabs.List class="w-full">
+              {#if detail.plates.exist}
+                <Tabs.Trigger value={REQUEST_DETAIL_TABS.PLATES}>
+                  Plates ({detail.plates.plates.length})
+                </Tabs.Trigger>
+              {/if}
               {#if detail.hasAutoplate}
                 <Tabs.Trigger value={REQUEST_DETAIL_TABS.AUTOPLATE}>
                   {#if detail.autoplateWorking}<Spinner />{/if}
@@ -90,13 +111,21 @@
             <div
               class="grid flex-1 grid-cols-1 *:col-start-1 *:row-start-1 lg:[&>[hidden]]:invisible lg:[&>[hidden]]:opacity-0"
             >
+              {#if detail.plates.exist}
+                <Tabs.Content value={REQUEST_DETAIL_TABS.PLATES} style={panelStyle}>
+                  <RequestPlatesTab {detail} />
+                </Tabs.Content>
+              {/if}
               {#if detail.hasAutoplate}
                 <Tabs.Content value={REQUEST_DETAIL_TABS.AUTOPLATE} style={panelStyle}>
                   <RequestAutoplateTab {detail} />
                 </Tabs.Content>
               {/if}
               <Tabs.Content value={REQUEST_DETAIL_TABS.FILES} style={panelStyle}>
-                <RequestFilesTab {detail} {request} />
+                <div class="flex flex-col gap-3">
+                  <ProjectFiles plates={detail.plates} />
+                  <RequestFilesTab {detail} {request} />
+                </div>
               </Tabs.Content>
               {#if belowDesktop.current}
                 <Tabs.Content

@@ -17,7 +17,12 @@ import type {
 } from '$lib/remotes/dtos/print-farm.dto';
 import { PRINTER_STATUS } from '$lib/remotes/dtos/print-farm.dto';
 import { ConflictError, NotFoundError } from '$lib/errors';
-import type { FarmCommand, FarmPrint, FarmPrinter } from '$lib/server/repositories/farm.repository';
+import {
+  FarmOfflineError,
+  type FarmCommand,
+  type FarmPrint,
+  type FarmPrinter,
+} from '$lib/server/repositories/farm.repository';
 import type { components } from '$lib/server/farm/farm-api';
 import { BaseService } from '$lib/server/services/base.service';
 import { assignSlot } from '$lib/server/utils/farm-slots';
@@ -186,6 +191,21 @@ export class FarmService extends BaseService {
   private async requireOn() {
     const { enabled } = await this.settingsRepository.getSetting('farm');
     if (!enabled) throw new ConflictError('The farm is off');
+  }
+
+  /** Bambuddy controls the printers next, so OrionFarm must not start a plate. */
+  async setEnabled(enabled: boolean, actor: string) {
+    if (enabled && !(await this.farmRepository.isHealthy())) throw new FarmOfflineError();
+    if (!enabled) await this.stopStarts(actor);
+    await this.settingsRepository.setSetting('farm', { enabled });
+  }
+
+  /** An OrionFarm that does not answer must not keep the farm on. */
+  private async stopStarts(actor: string) {
+    await this.farmRepository.setDispatch(false, actor).catch((error) => {
+      if (!(error instanceof FarmOfflineError)) throw error;
+      console.warn('OrionFarm did not confirm the stop of the automatic starts:', error);
+    });
   }
 
   async getFarm(): Promise<FarmView> {

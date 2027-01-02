@@ -1,7 +1,9 @@
 import type { Job } from '$lib/server/autoplate/client';
 import type { AutoplateJob } from '$lib/server/db/schema';
+import type { HostedProfile } from '$lib/server/repositories/print-profile.repository';
 import { AutoplateService } from '$lib/server/services/autoplate.service';
 import { AUTOPLATE_STAGE, AUTOPLATE_STATUS } from '$lib/utils/autoplate';
+import { PRESET_KIND } from '$lib/utils/print-farm';
 import { factory } from '$test/factory';
 import { newTestService, stubSettings, type ServiceMocks } from '$test/utils';
 import { HttpError } from '@oazapfts/runtime';
@@ -58,6 +60,57 @@ function remoteJob(overrides: Partial<Job> = {}): Job {
   };
 }
 
+function hostedProfile(overrides: Partial<HostedProfile>): HostedProfile {
+  return {
+    id: '',
+    kind: PRESET_KIND.MACHINE,
+    name: '',
+    printerModel: 'P1S',
+    parentName: '',
+    settings: {},
+    actorEmail: '',
+    updatedDate: DateTime.now(),
+    materialId: null,
+    material: null,
+    product: null,
+    ...overrides,
+  };
+}
+
+function hostedFilament(material: typeof RED): HostedProfile {
+  return hostedProfile({
+    kind: PRESET_KIND.FILAMENT,
+    name: `${material.colorName} P1S`,
+    parentName: 'Bambu PLA Basic @BBL P1S',
+    materialId: material.id,
+    material,
+    product: factory.printFilamentProduct({ id: material.productId }),
+  });
+}
+
+const H2S_MACHINE = hostedProfile({
+  name: 'Farm H2S Printer',
+  printerModel: 'H2S',
+  parentName: 'Bambu Lab H2S 0.4 nozzle',
+});
+const P1S_PROCESS = hostedProfile({
+  kind: PRESET_KIND.PROCESS,
+  name: 'Farm P1S Process',
+  parentName: '0.20mm Standard @BBL X1C',
+  settings: { brim_type: 'no_brim' },
+});
+const PROFILES = [
+  hostedFilament(RED),
+  hostedFilament(WHITE),
+  H2S_MACHINE,
+  hostedProfile({
+    name: 'Farm P1S Printer',
+    parentName: 'Bambu Lab P1S 0.4 nozzle',
+    settings: { machine_start_gcode: 'G28' },
+  }),
+  P1S_PROCESS,
+];
+
 describe(AutoplateService.name, () => {
   let sut: AutoplateService;
   let mocks: ServiceMocks;
@@ -68,13 +121,18 @@ describe(AutoplateService.name, () => {
     return job;
   }
 
+  function stubFarm(enabled: boolean) {
+    stubSettings(mocks.settingsRepository, {
+      autoplate: AUTOPLATE,
+      farm: { enabled },
+      printRequest: { discordWebhookUrl: WEBHOOK_URL } as never,
+    });
+  }
+
   beforeEach(() => {
     ({ sut, mocks } = newTestService(AutoplateService));
     mocks.autoplateJobRepository.updateWorking.mockResolvedValue(true);
-    stubSettings(mocks.settingsRepository, {
-      autoplate: AUTOPLATE,
-      printRequest: { discordWebhookUrl: WEBHOOK_URL } as never,
-    });
+    stubFarm(false);
   });
 
   describe('advanceJobs', () => {
@@ -117,6 +175,86 @@ describe(AutoplateService.name, () => {
       expect(mocks.autoplateJobRepository.updateWorking).toHaveBeenCalledWith(request.id, {
         jobId: 'job-1',
         stage: AUTOPLATE_STAGE.QUEUED,
+      });
+    });
+
+    describe('the printers of the order', () => {
+      async function submittedPrinters(profiles: HostedProfile[]) {
+        const request = factory.printRequestDetail({ material: RED });
+        stubWorking({ printRequestId: request.id, jobId: null });
+        mocks.printRequestRepository.getById.mockResolvedValue(request);
+        mocks.printMaterialsRepository.getAvailable.mockResolvedValue([RED]);
+        mocks.autoplateRepository.uploadFile.mockResolvedValue({ id: '', name: '', bytes: 1 });
+        mocks.autoplateRepository.submitJob.mockResolvedValue(remoteJob({ state: 'queued' }));
+        mocks.printProfileRepository.getAll.mockResolvedValue(profiles);
+        mocks.printProductRepository.getPrices.mockResolvedValue(
+          new Map([[RED.productId, { sale: 4000, purchase: 1100 }]]),
+        );
+
+        await sut.advanceJobs();
+
+        return mocks.autoplateRepository.submitJob.mock.calls[0][1].printers;
+      }
+
+      it('has the hosted presets, for the filaments of the job only', async () => {
+        stubFarm(true);
+
+        const printers = await submittedPrinters(PROFILES);
+
+        expect(printers).toEqual([
+          {
+            name: 'P1S',
+            machine: 'Bambu Lab P1S 0.4 nozzle',
+            preset: '_local/orionfarm/Farm P1S Printer',
+            machineSettings: expect.objectContaining({
+              machine_start_gcode: 'G28',
+              printer_agent: 'orion',
+            }),
+            profile: '0.20mm Standard @BBL X1C',
+            profileSettings: expect.objectContaining({ brim_type: 'no_brim', time_cost: '0' }),
+            filaments: [
+              {
+                id: RED.id,
+                inherits: 'Bambu PLA Basic @BBL P1S',
+                preset: '_local/orionfarm/Red P1S',
+                settings: expect.objectContaining({
+                  default_filament_colour: ['#FF0000'],
+                  filament_cost: ['40'],
+                }),
+              },
+            ],
+          },
+          {
+            name: 'H2S',
+            machine: 'Bambu Lab H2S 0.4 nozzle',
+            preset: '_local/orionfarm/Farm H2S Printer',
+            machineSettings: expect.objectContaining({ printer_agent: 'orion' }),
+            filaments: [],
+          },
+        ]);
+      });
+
+      it('leaves out the values that Autoplate refuses', async () => {
+        stubFarm(true);
+        const settings = { printable_height: '240', brim_type: 'outer_only', wall_loops: '3' };
+
+        const [printer] = (await submittedPrinters(
+          PROFILES.map((profile) => ({ ...profile, settings })),
+        ))!;
+
+        expect(printer.machineSettings).not.toHaveProperty('printable_height');
+        expect(printer.profileSettings).not.toHaveProperty('brim_type');
+        expect(printer.profileSettings).toMatchObject({ wall_loops: '3' });
+        expect(printer.filaments![0].settings).not.toHaveProperty('printable_height');
+      });
+
+      it.each([
+        { name: 'the farm is off', enabled: false, profiles: PROFILES },
+        { name: 'Orion hosts no machine', enabled: true, profiles: [P1S_PROCESS] },
+      ])('are those of Autoplate when $name', async ({ enabled, profiles }) => {
+        stubFarm(enabled);
+
+        expect(await submittedPrinters(profiles)).toBeUndefined();
       });
     });
 
