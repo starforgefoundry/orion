@@ -63,8 +63,8 @@ export function stubNoHolidays(hoursRepository: Mocked<HoursRepository>) {
   hoursRepository.getExceptionsFrom.mockResolvedValue([]);
 }
 
-/** Print requests have no plates, and materials go to Bambuddy, unless a test says otherwise. */
-export function stubNoFarm(mocks: ServiceMocks) {
+/** Print requests have no plates unless a test says otherwise. */
+export function stubNoPlates(mocks: ServiceMocks) {
   mocks.transactionRepository.run.mockImplementation((work) => work({} as Transaction));
   mocks.printPlateRepository.getByRequests.mockResolvedValue([]);
   mocks.farmJobRepository.getByIds.mockResolvedValue([]);
@@ -77,7 +77,7 @@ export function newTestService<T extends BaseService>(
 ) {
   const mocks = newServiceMocks();
   stubNoHolidays(mocks.hoursRepository);
-  stubNoFarm(mocks);
+  stubNoPlates(mocks);
   const sut = new Service(mocks as unknown as ServiceRepositories);
   return { sut, mocks };
 }

@@ -23,10 +23,7 @@ const MEMBERS: NavArea = {
 };
 
 function nav(pathname: string) {
-  return new StaffNav(
-    () => [CLASSES, MEMBERS],
-    () => pathname,
-  );
+  return new StaffNav([CLASSES, MEMBERS], () => pathname);
 }
 
 describe(StaffNav.name, () => {

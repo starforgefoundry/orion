@@ -9,8 +9,6 @@
   import {
     getAutoplateSettings,
     getAutoplateStatus,
-    getBambuddySettings,
-    getBambuddyStatus,
     getCarBayAvailability,
     getCarBayPolicy,
     getCarBayRates,
@@ -19,7 +17,6 @@
     getPrintPricing,
     getPrintRequestSquareSettings,
   } from '$lib/remotes/endpoints/settings.remote';
-  import { getFarmSettings } from '$lib/remotes/endpoints/farm-settings.remote';
   import { EMAIL_TEMPLATE_GROUP, type EmailTemplateGroup } from '$lib/utils/email-templates';
   import CalendarIcon from '@lucide/svelte/icons/calendar';
   import CarIcon from '@lucide/svelte/icons/car';
@@ -34,14 +31,12 @@
   import WarehouseIcon from '@lucide/svelte/icons/warehouse';
   import type { Component } from 'svelte';
   import AutoplateSettings from './AutoplateSettings.svelte';
-  import BambuddySettings from './BambuddySettings.svelte';
   import BudgetSettings from './BudgetSettings.svelte';
   import CarBaySettings from './CarBaySettings.svelte';
   import ClassSettings from './ClassSettings.svelte';
   import ConnectionStatus from './ConnectionStatus.svelte';
   import EmailTemplateSettings from './EmailTemplateSettings.svelte';
   import FarmSettings from './FarmSettings.svelte';
-  import FarmSwitch from './FarmSwitch.svelte';
   import KioskSettings from './KioskSettings.svelte';
   import MemberSquareSettings from './MemberSquareSettings.svelte';
   import ProfileSettings from './ProfileSettings.svelte';
@@ -75,23 +70,20 @@
     emailTemplates?: { group: EmailTemplateGroup; description: string };
   };
 
-  const FARM_SECTIONS: SectionInfo[] = [
-    { id: SECTIONS.FARM, title: 'Farm', icon: WarehouseIcon },
-    { id: SECTIONS.BUDGETS, title: 'Budgets', icon: WalletIcon },
-    { id: SECTIONS.PROFILES, title: 'Profiles', icon: SlidersIcon },
-  ];
-
   const SECTION_LIST: SectionInfo[] = [
     {
       id: SECTIONS.PRINTING,
       title: '3D Printing',
-      description: 'Print request intake and the connection to the printers.',
+      description: 'Print request intake, prices and Autoplate.',
       icon: Printer3dIcon,
       emailTemplates: {
         group: EMAIL_TEMPLATE_GROUP.PRINTING,
         description: 'Emails sent to customers as their print request moves along.',
       },
     },
+    { id: SECTIONS.FARM, title: 'Farm', icon: WarehouseIcon },
+    { id: SECTIONS.BUDGETS, title: 'Budgets', icon: WalletIcon },
+    { id: SECTIONS.PROFILES, title: 'Profiles', icon: SlidersIcon },
     {
       id: SECTIONS.SQUARE,
       title: 'Square',
@@ -150,11 +142,9 @@
     },
   ];
 
-  const farmEnabled = $derived(getFarmSettings().current?.enabled ?? false);
-  const [printing, ...others] = SECTION_LIST;
-  const sections = $derived(farmEnabled ? [printing, ...FARM_SECTIONS, ...others] : SECTION_LIST);
   const active = $derived(
-    sections.find((section) => section.id === page.url.searchParams.get(SECTION_PARAM)) ?? printing,
+    SECTION_LIST.find((section) => section.id === page.url.searchParams.get(SECTION_PARAM)) ??
+      SECTION_LIST[0],
   );
 </script>
 
@@ -169,7 +159,7 @@
     aria-label="Settings sections"
     class="-mx-3 flex shrink-0 gap-1 overflow-x-auto px-3 pb-1 sm:-mx-4 sm:px-4 md:sticky md:top-4 md:mx-0 md:w-52 md:flex-col md:overflow-visible md:px-0 md:pb-0"
   >
-    {#each sections as section (section.id)}
+    {#each SECTION_LIST as section (section.id)}
       <a
         href={`?${SECTION_PARAM}=${section.id}`}
         data-sveltekit-replacestate
@@ -243,32 +233,6 @@
             </QueryState>
           </div>
         </SettingsSection>
-        <FarmSwitch />
-        {#if !farmEnabled}
-          <SettingsSection
-            title="Bambuddy"
-            description="Connection to the server that talks to the printers."
-            formId="bambuddy-settings"
-          >
-            <div class="flex flex-col gap-4">
-              <ConnectionStatus name="Bambuddy" query={getBambuddyStatus()}>
-                {#snippet children(status)}
-                  Signed in as {status.username} · {status.printerCount}
-                  {status.printerCount === 1 ? 'printer' : 'printers'}
-                {/snippet}
-              </ConnectionStatus>
-              <QueryState
-                query={getBambuddySettings()}
-                label="Bambuddy settings"
-                pending={settingsPending}
-              >
-                {#snippet children(settings)}
-                  <BambuddySettings bambuddySettings={settings} />
-                {/snippet}
-              </QueryState>
-            </div>
-          </SettingsSection>
-        {/if}
       </div>
     {:else if active.id === SECTIONS.FARM}
       <FarmSettings />

@@ -466,8 +466,7 @@ async function seedSettings(tx: Transaction) {
         discordWebhookUrl: '',
       })}),
       ('printRequestSquare', ${tx.json({ locationId: await sandboxLocationId() })}),
-      ('printPricing', ${tx.json(PRINT_PRICING)}),
-      ('farm', ${tx.json({ enabled: true })})`;
+      ('printPricing', ${tx.json(PRINT_PRICING)})`;
 }
 
 async function seedOrganizations(tx: Transaction) {

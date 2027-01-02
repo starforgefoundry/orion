@@ -7,7 +7,6 @@ import {
   updatePrintMaterial,
 } from '$lib/remotes/endpoints/print-materials.remote';
 import type { ProductView } from '$lib/remotes/dtos/print-farm.dto';
-import { getFarmSettings } from '$lib/remotes/endpoints/farm-settings.remote';
 import {
   archiveFilamentProduct,
   getFilamentProducts,
@@ -17,7 +16,6 @@ import type { PrintMaterial } from '$lib/server/db/schema';
 import { byTypeOrder, materialLabel } from '$lib/utils/print-materials';
 import { productName } from './filament-editor.svelte';
 import FilamentModal from './FilamentModal.svelte';
-import MaterialModal from './MaterialModal.svelte';
 import TypeOrderModal from './TypeOrderModal.svelte';
 
 export type ProductGroup = { product: ProductView; materials: PrintMaterial[] };
@@ -27,18 +25,15 @@ export class MaterialCatalog {
   downloadingCardId = $state<string | null>(null);
 
   private materials = getPrintMaterials();
-  readonly hasProducts = $derived(getFarmSettings().current?.enabled ?? false);
-  private readonly products = $derived(this.hasProducts ? getFilamentProducts() : undefined);
-  private readonly typeOrder = $derived(
-    this.hasProducts ? getMaterialTypeOrder().current?.types : undefined,
-  );
+  private products = getFilamentProducts();
+  private typeOrder = getMaterialTypeOrder();
 
   get loading() {
-    return this.materials.loading || (this.products?.loading ?? false);
+    return this.materials.loading || this.products.loading;
   }
 
   get error() {
-    return this.materials.error ?? this.products?.error;
+    return this.materials.error ?? this.products.error;
   }
 
   get results(): PrintMaterial[] {
@@ -52,8 +47,8 @@ export class MaterialCatalog {
 
   /** The found colors below their product. A search hides the products with no color. */
   get groups(): ProductGroup[] {
-    const compare = byTypeOrder(this.typeOrder ?? []);
-    return (this.products?.current ?? [])
+    const compare = byTypeOrder(this.typeOrder.current?.types ?? []);
+    return (this.products.current ?? [])
       .map((product) => ({
         product,
         materials: this.results.filter(({ productId }) => productId === product.id),
@@ -66,11 +61,11 @@ export class MaterialCatalog {
   }
 
   create() {
-    modalManager.show(this.hasProducts ? FilamentModal : MaterialModal);
+    modalManager.show(FilamentModal);
   }
 
   edit(material: PrintMaterial) {
-    modalManager.show(this.hasProducts ? FilamentModal : MaterialModal, { material });
+    modalManager.show(FilamentModal, { material });
   }
 
   editProduct(product: ProductView) {

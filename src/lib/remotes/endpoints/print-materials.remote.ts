@@ -44,10 +44,6 @@ export const setMaterialTypeOrder = command(
   }),
 );
 
-export const getFilamentCatalog = query(
-  staffOnly(() => printMaterialsService.getFilamentCatalog()),
-);
-
 export const updateAMSForPrinter = command(
   updateAMSDto,
   staffOnly(async (dto) => {

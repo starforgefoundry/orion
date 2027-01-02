@@ -94,13 +94,10 @@ export class TestFarm {
       printer: farmPrinter(),
     });
     this.showPrinters(farmPrinter());
-    await this.database.db.insert(schema.settings).values([
-      { key: 'farm', value: { enabled: true } },
-      {
-        key: 'printPricing',
-        value: { additionalBuildPlatePrice: PLATE_PRICE_CENTS, memberDiscountPercent: 10 },
-      },
-    ]);
+    await this.database.db.insert(schema.settings).values({
+      key: 'printPricing',
+      value: { additionalBuildPlatePrice: PLATE_PRICE_CENTS, memberDiscountPercent: 10 },
+    });
     await this.database.sql`insert into farm.printer (id) values (${PRINTER.id})`;
     this.material = await this.addMaterial({ colorName: 'Red', colorHex: '#FF0000' });
     return this;

@@ -104,19 +104,11 @@ export class PrintSubmissionService extends BaseService {
     }
   }
 
-  /** Nothing prints the plates while the farm is off, so their jobs would wait with no end. */
-  private async requireFarmOn() {
-    if (!(await this.settingsRepository.getSetting('farm')).enabled) {
-      throw new PluginError('farm_off', 'The farm is off, so Orion does not accept plates.');
-    }
-  }
-
   /** Deletes the temporary file when `store` does not take it. */
   private async withUpload<T>(
     body: ReadableStream<Uint8Array>,
     store: (received: ReceivedFile) => Promise<T>,
   ) {
-    await this.requireFarmOn();
     const received = await this.receive(body);
     try {
       return await store(received);
@@ -244,7 +236,6 @@ export class PrintSubmissionService extends BaseService {
   }
 
   private async saveSubmission(dto: SubmissionDto, actor: string) {
-    await this.requireFarmOn();
     if (dto.target_printer_id) await this.requireTarget(dto.target_printer_id, dto.upload_id);
     if (dto.request_id) {
       await this.requireValidPlates(dto, dto.request_id, actor);

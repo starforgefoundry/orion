@@ -49,13 +49,8 @@ export class FarmOutboxService extends BaseService {
 
   /** Applies each row that is ready, one pod at a time, then corrects the prices and the holds. */
   async applyReady() {
-    if (!(await this.isFarmOn())) return;
     while (await this.applyNext());
     await refreshOpenRequests(this);
-  }
-
-  private async isFarmOn() {
-    return (await this.settingsRepository.getSetting('farm')).enabled;
   }
 
   private async applyNext(): Promise<boolean> {
@@ -122,7 +117,6 @@ export class FarmOutboxService extends BaseService {
 
   /** Every pod checks the farm. The pod that changes the stored state sends the one message. */
   async checkHealth(now: DateTime = DateTime.now()) {
-    if (!(await this.isFarmOn())) return;
     if (await this.farmRepository.isHealthy()) {
       // Another pod can have no way to the farm, so a healthy pod does not reset its report.
       if (this.failingSince || !this.wasHealthy) {

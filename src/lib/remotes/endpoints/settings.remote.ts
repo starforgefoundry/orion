@@ -1,7 +1,6 @@
 import { command, form, query } from '$app/server';
 import {
   autoplateSettings,
-  bambuddySettings,
   carBayAvailabilityDto,
   carBayPolicyDto,
   carBayRatesDto,
@@ -19,10 +18,6 @@ export const getPublicPrintRequestForm = query(
 );
 
 export const getPrintRequestSettings = query(staffOnly(() => settingsService.get('printRequest')));
-
-export const getBambuddySettings = query(staffOnly(() => settingsService.getBambuddySettings()));
-
-export const getBambuddyStatus = query(staffOnly(() => settingsService.getBambuddyStatus()));
 
 export const getPrintRequestSquareSettings = query(
   staffOnly(() => settingsService.get('printRequestSquare')),
@@ -43,17 +38,6 @@ export const printRequestSquareSettingsForm = form(
   staffOnly(async (dto) => {
     const response = await settingsService.set('printRequestSquare', dto);
     getPrintRequestSquareSettings().refresh();
-
-    return response;
-  }),
-);
-
-export const bambuddySettingsForm = form(
-  bambuddySettings,
-  staffOnly(async (dto) => {
-    const response = await settingsService.setBambuddySettings(dto);
-    await getBambuddySettings().refresh();
-    await getBambuddyStatus().refresh();
 
     return response;
   }),

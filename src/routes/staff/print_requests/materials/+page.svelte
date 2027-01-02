@@ -43,24 +43,13 @@
           style={`background-color: ${material.colorHex}`}
         ></span>
         <div class="min-w-0">
-          {#if manager.hasProducts}
-            <div class="truncate">{material.colorName}</div>
-          {:else}
-            <div class="truncate font-medium">{label}</div>
-            <div class="truncate text-xs text-muted-foreground md:hidden">
-              {material.vendor}
-            </div>
-          {/if}
+          <div class="truncate">{material.colorName}</div>
         </div>
       </div>
     </Table.Cell>
 
-    {#if manager.hasProducts}
-      <Table.Cell class="hidden md:table-cell" />
-      <Table.Cell class="hidden md:table-cell" />
-    {:else}
-      <Table.Cell class="hidden md:table-cell">{material.vendor}</Table.Cell>
-    {/if}
+    <Table.Cell class="hidden md:table-cell" />
+    <Table.Cell class="hidden md:table-cell" />
 
     <Table.Cell class="hidden font-mono text-xs sm:table-cell">
       {#if material.tagId}
@@ -114,14 +103,6 @@
   </Table.Row>
 {/snippet}
 
-{#snippet empty()}
-  <Table.Row>
-    <Table.Cell colspan={6} class="h-24 text-center text-muted-foreground">
-      {manager.searchTerm ? 'No materials match your search.' : 'No print materials yet.'}
-    </Table.Cell>
-  </Table.Row>
-{/snippet}
-
 <PageHeader title="Print Materials">
   {#snippet actions()}
     <Button size="sm" variant="outline" onclick={() => manager.editTypeOrder()}>
@@ -154,39 +135,31 @@
       <Table.Header class="bg-muted/50">
         <Table.Row>
           <Table.Head>Material</Table.Head>
-          {#if manager.hasProducts}
-            <Table.Head class="hidden text-right md:table-cell">Sale price</Table.Head>
-            <Table.Head class="hidden pr-12 text-right md:table-cell">Purchase cost</Table.Head>
-          {:else}
-            <Table.Head class="hidden md:table-cell">Vendor</Table.Head>
-          {/if}
+          <Table.Head class="hidden text-right md:table-cell">Sale price</Table.Head>
+          <Table.Head class="hidden pr-12 text-right md:table-cell">Purchase cost</Table.Head>
           <Table.Head class="hidden sm:table-cell">Tag ID</Table.Head>
           <Table.Head class="w-24">Available</Table.Head>
           <Table.Head class="w-0"><span class="sr-only">Actions</span></Table.Head>
         </Table.Row>
       </Table.Header>
       <Table.Body>
-        {#if manager.hasProducts}
-          {#each manager.groups as { product, materials } (product.id)}
-            <ProductRow
-              {product}
-              canDelete={materials.length === 0}
-              onEdit={() => manager.editProduct(product)}
-              onDelete={() => manager.archiveProduct(product)}
-            />
-            {#each materials as material (material.id)}
-              {@render materialRow(material)}
-            {/each}
-          {:else}
-            {@render empty()}
+        {#each manager.groups as { product, materials } (product.id)}
+          <ProductRow
+            {product}
+            canDelete={materials.length === 0}
+            onEdit={() => manager.editProduct(product)}
+            onDelete={() => manager.archiveProduct(product)}
+          />
+          {#each materials as material (material.id)}
+            {@render materialRow(material)}
           {/each}
         {:else}
-          {#each manager.results as material (material.id)}
-            {@render materialRow(material)}
-          {:else}
-            {@render empty()}
-          {/each}
-        {/if}
+          <Table.Row>
+            <Table.Cell colspan={6} class="h-24 text-center text-muted-foreground">
+              {manager.searchTerm ? 'No materials match your search.' : 'No print materials yet.'}
+            </Table.Cell>
+          </Table.Row>
+        {/each}
       </Table.Body>
     </Table.Root>
   </div>

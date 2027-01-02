@@ -321,17 +321,6 @@ describeWithDatabase('FarmOutboxService', () => {
     });
   });
 
-  it('does nothing while the farm is off', async () => {
-    const { job } = await requestJob();
-    await farm.repositories.settingsRepository.setSetting('farm', { enabled: false });
-
-    await farm.start(job.id);
-    await farm.outbox.checkHealth();
-
-    expect((await farm.getJob(job.id)).printId).toBeNull();
-    expect(farm.mocks.farmRepository.isHealthy).not.toHaveBeenCalled();
-  });
-
   it('keeps the grams of a print that ran after the cancel of its job', async () => {
     const { job } = await requestJob();
     await farm.service(PrintQueueService).cancelJob(job.id, STAFF);

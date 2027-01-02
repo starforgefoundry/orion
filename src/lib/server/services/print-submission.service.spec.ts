@@ -159,10 +159,6 @@ describeWithDatabase('PrintSubmissionService', () => {
     });
 
     it.each<[string, () => Promise<unknown>]>([
-      [
-        'the farm is off',
-        () => farm.repositories.settingsRepository.setSetting('farm', { enabled: false }),
-      ],
       ['the target printer is absent', async () => farm.showPrinters()],
       ['the customer pays', () => farm.database.sql`update payment set status = 'processing'`],
       [
@@ -362,21 +358,5 @@ describeWithDatabase('PrintSubmissionService', () => {
     const name = basename(file.fileKey);
     expect(Buffer.byteLength(name)).toBeLessThanOrEqual(255);
     expect(name).toMatch(/^机+ v1\.3mf$/);
-  });
-
-  it('accepts no file and no plate while the farm is off', async () => {
-    const request = await farm.addRequest();
-    const { submission } = await farm.send({ request_id: request.id });
-    await farm.repositories.settingsRepository.setSetting('farm', { enabled: false });
-    const project = { printer_model: 'P1S', name: 'Rover' };
-    const body = () => toStream(Buffer.from('project'));
-
-    for (const send of [
-      () => farm.submissions.submit({ ...submission, submission_id: crypto.randomUUID() }, STAFF),
-      () => farm.submissions.upload(body(), 'part.3mf', STAFF),
-      () => farm.submissions.uploadProjectFile(request.id, project, body(), STAFF),
-    ]) {
-      await expect(send()).rejects.toMatchObject({ code: 'farm_off', status: 409 });
-    }
   });
 });

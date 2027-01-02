@@ -191,44 +191,6 @@ describe(SettingsService.name, () => {
     });
   });
 
-  describe('getBambuddySettings', () => {
-    it('should report that a key is saved without handing it out', async () => {
-      stubSetting({ serverUrl: 'https://print.example.com', apiKey: 'bb_secret' });
-
-      const result = await sut.getBambuddySettings();
-
-      expect(result).toEqual({ serverUrl: 'https://print.example.com', hasApiKey: true });
-    });
-  });
-
-  describe('setBambuddySettings', () => {
-    beforeEach(() => {
-      mocks.settingsRepository.setSetting.mockImplementation(async (_key, value) => value);
-    });
-
-    it('should keep the saved key when the form submits a blank one', async () => {
-      stubSetting({ serverUrl: 'https://old.example.com', apiKey: 'bb_saved' });
-
-      await sut.setBambuddySettings({ serverUrl: 'https://print.example.com', apiKey: '' });
-
-      expect(mocks.settingsRepository.setSetting).toHaveBeenCalledWith('bambuddy', {
-        serverUrl: 'https://print.example.com',
-        apiKey: 'bb_saved',
-      });
-    });
-
-    it('should replace the saved key when the form submits a new one', async () => {
-      stubSetting({ serverUrl: 'https://print.example.com', apiKey: 'bb_saved' });
-
-      await sut.setBambuddySettings({ serverUrl: 'https://print.example.com', apiKey: 'bb_new' });
-
-      expect(mocks.settingsRepository.setSetting).toHaveBeenCalledWith('bambuddy', {
-        serverUrl: 'https://print.example.com',
-        apiKey: 'bb_new',
-      });
-    });
-  });
-
   describe('Autoplate settings', () => {
     const SAVED = { serverUrl: 'https://autoplate.test', apiKey: 'secret', notifyAfter: true };
 
@@ -252,43 +214,6 @@ describe(SettingsService.name, () => {
         ...SAVED,
         notifyAfter: false,
       });
-    });
-  });
-
-  describe('getBambuddyStatus', () => {
-    it('should report not connected when no server is configured', async () => {
-      stubSetting({ serverUrl: '', apiKey: '' });
-
-      const result = await sut.getBambuddyStatus();
-
-      expect(result.connected).toBe(false);
-      expect(mocks.bambuddyRepository.getCurrentUser).not.toHaveBeenCalled();
-    });
-
-    it('should report the signed in user and printer count', async () => {
-      stubSetting({ serverUrl: 'https://print.example.com', apiKey: 'bb_secret' });
-      mocks.bambuddyRepository.getCurrentUser.mockResolvedValue({
-        username: 'starforge',
-        email: null,
-      });
-      mocks.bambuddyRepository.listPrinters.mockResolvedValue([
-        { id: 3, name: 'X1C', model: 'X1C', is_active: true },
-        { id: 4, name: 'P1S', model: 'P1S', is_active: true },
-      ]);
-
-      const result = await sut.getBambuddyStatus();
-
-      expect(result).toEqual({ connected: true, username: 'starforge', printerCount: 2 });
-    });
-
-    it('should surface why Bambuddy rejected the key', async () => {
-      stubSetting({ serverUrl: 'https://print.example.com', apiKey: 'bb_stale' });
-      mocks.bambuddyRepository.getCurrentUser.mockRejectedValue(new Error('Invalid API key'));
-      mocks.bambuddyRepository.listPrinters.mockRejectedValue(new Error('Invalid API key'));
-
-      const result = await sut.getBambuddyStatus();
-
-      expect(result).toEqual({ connected: false, reason: 'Invalid API key' });
     });
   });
 

@@ -206,8 +206,6 @@ export class AutoplateService extends BaseService {
 
   /** Undefined when Orion hosts no printer. Autoplate then uses the list in its settings. */
   private async hostedPrinters(filamentIds: ReadonlySet<string>) {
-    const { enabled } = await this.settingsRepository.getSetting('farm');
-    if (!enabled) return;
     const printers = toAutoplatePrinters(await hostedPresets(this), filamentIds);
     return printers.length > 0 ? printers : undefined;
   }

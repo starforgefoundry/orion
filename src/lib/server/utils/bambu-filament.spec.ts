@@ -1,36 +1,5 @@
-import {
-  baseMaterial,
-  genericFilamentId,
-  nozzleTemps,
-  toTrayColor,
-} from '$lib/server/utils/bambu-filament';
+import { genericFilamentId, nozzleTemps, toTrayColor } from '$lib/server/utils/bambu-filament';
 import { describe, expect, it } from 'vitest';
-
-describe('baseMaterial', () => {
-  it('reads a trade name that runs the material into a prefix', () => {
-    expect(baseMaterial('HTPLA')).toBe('PLA');
-  });
-
-  it('keeps PETG whole rather than matching PET inside it', () => {
-    expect(baseMaterial('rPETG')).toBe('PETG');
-  });
-
-  it('finds nylon in a vendor trade name', () => {
-    expect(baseMaterial('NylonX')).toBe('NYLON');
-  });
-
-  it('prefers a whole word over a loose match', () => {
-    expect(baseMaterial('PolyTerra PLA')).toBe('PLA');
-  });
-
-  it('returns null for a trade name with no recognisable material', () => {
-    expect(baseMaterial('CPE HG100')).toBeNull();
-  });
-
-  it('does not read a two-letter code out of the middle of a trade name', () => {
-    expect(baseMaterial('Panchroma')).toBeNull();
-  });
-});
 
 describe('genericFilamentId', () => {
   it('matches a plain material', () => {

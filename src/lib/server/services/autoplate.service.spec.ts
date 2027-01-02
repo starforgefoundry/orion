@@ -121,18 +121,15 @@ describe(AutoplateService.name, () => {
     return job;
   }
 
-  function stubFarm(enabled: boolean) {
-    stubSettings(mocks.settingsRepository, {
-      autoplate: AUTOPLATE,
-      farm: { enabled },
-      printRequest: { discordWebhookUrl: WEBHOOK_URL } as never,
-    });
-  }
-
   beforeEach(() => {
     ({ sut, mocks } = newTestService(AutoplateService));
     mocks.autoplateJobRepository.updateWorking.mockResolvedValue(true);
-    stubFarm(false);
+    mocks.printProfileRepository.getAll.mockResolvedValue([]);
+    mocks.printProductRepository.getPrices.mockResolvedValue(new Map());
+    stubSettings(mocks.settingsRepository, {
+      autoplate: AUTOPLATE,
+      printRequest: { discordWebhookUrl: WEBHOOK_URL } as never,
+    });
   });
 
   describe('advanceJobs', () => {
@@ -197,8 +194,6 @@ describe(AutoplateService.name, () => {
       }
 
       it('has the hosted presets, for the filaments of the job only', async () => {
-        stubFarm(true);
-
         const printers = await submittedPrinters(PROFILES);
 
         expect(printers).toEqual([
@@ -235,7 +230,6 @@ describe(AutoplateService.name, () => {
       });
 
       it('leaves out the values that Autoplate refuses', async () => {
-        stubFarm(true);
         const settings = { printable_height: '240', brim_type: 'outer_only', wall_loops: '3' };
 
         const [printer] = (await submittedPrinters(
@@ -248,13 +242,8 @@ describe(AutoplateService.name, () => {
         expect(printer.filaments![0].settings).not.toHaveProperty('printable_height');
       });
 
-      it.each([
-        { name: 'the farm is off', enabled: false, profiles: PROFILES },
-        { name: 'Orion hosts no machine', enabled: true, profiles: [P1S_PROCESS] },
-      ])('are those of Autoplate when $name', async ({ enabled, profiles }) => {
-        stubFarm(enabled);
-
-        expect(await submittedPrinters(profiles)).toBeUndefined();
+      it('are those of Autoplate when Orion hosts no machine', async () => {
+        expect(await submittedPrinters([P1S_PROCESS])).toBeUndefined();
       });
     });
 

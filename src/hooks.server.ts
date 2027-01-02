@@ -49,8 +49,10 @@ export const init: ServerInit = () => {
   runEvery(SIGN_IN_CLEANUP_INTERVAL_MS, 'delete expired device sign-ins', () =>
     pluginAuthService.deleteExpiredGrants(),
   );
-  runEvery(FARM_RESULTS_INTERVAL_MS, 'apply farm results', () => farmOutboxService.applyReady());
-  runEvery(FARM_HEALTH_INTERVAL_MS, 'check the farm', () => farmOutboxService.checkHealth());
+  if (env.FARM_URL) {
+    runEvery(FARM_RESULTS_INTERVAL_MS, 'apply farm results', () => farmOutboxService.applyReady());
+    runEvery(FARM_HEALTH_INTERVAL_MS, 'check the farm', () => farmOutboxService.checkHealth());
+  }
   runEvery(CHARGE_CHECK_INTERVAL_MS, 'finish stopped charges', () =>
     paymentService.endStoppedCharges(),
   );
