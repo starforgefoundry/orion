@@ -5,7 +5,7 @@ import { AFTER_STOP, PLATE_STATUS, STOP_REASON } from '$lib/utils/print-farm';
 import { PRINT_REQUEST_STATUS } from '$lib/utils/print-request';
 import { describeWithDatabase } from '$test/db';
 import { farmPrinter, PRINTER, STAFF, useFarm, type TestFarm } from '$test/farm';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { FarmService } from './farm.service';
 import { PrintMaterialsService } from './print-materials.service';
 import { PrintQueueService } from './print-queue.service';
@@ -92,41 +92,10 @@ describeWithDatabase('FarmService', () => {
     expect(printers[0].status).toBe(status);
   });
 
-  it('sends no command while the farm is off', async () => {
-    await farm.repositories.settingsRepository.setSetting('farm', { enabled: false });
-
-    await expect(sut.setDispatch(true, STAFF)).rejects.toThrow('The farm is off');
-    await expect(sut.clearBed({ printerId: PRINTER.id, rev: 3 }, STAFF)).rejects.toThrow(
-      'The farm is off',
-    );
-    expect(farm.mocks.farmRepository.command).not.toHaveBeenCalled();
-  });
-
-  it('turns the farm on only when OrionFarm answers', async () => {
-    const enabled = async () =>
-      (await farm.repositories.settingsRepository.getSetting('farm')).enabled;
-    farm.mocks.farmRepository.setDispatch.mockResolvedValue(undefined as never);
-    await sut.setEnabled(false, STAFF);
-
-    farm.mocks.farmRepository.isHealthy.mockResolvedValue(false);
-    await expect(sut.setEnabled(true, STAFF)).rejects.toThrow(FarmOfflineError);
-    expect(await enabled()).toBe(false);
-
-    farm.mocks.farmRepository.isHealthy.mockResolvedValue(true);
-    await sut.setEnabled(true, STAFF);
-    expect(await enabled()).toBe(true);
-
-    farm.mocks.farmRepository.setDispatch.mockRejectedValue(new FarmOfflineError());
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    await sut.setEnabled(false, STAFF);
-    expect(farm.mocks.farmRepository.setDispatch).toHaveBeenLastCalledWith(false, STAFF);
-    expect(await enabled()).toBe(false);
-  });
-
   it('shows that OrionFarm does not answer', async () => {
     farm.mocks.farmRepository.listPrinters.mockRejectedValue(new FarmOfflineError());
 
-    expect(await sut.getFarm()).toMatchObject({ enabled: true, online: false, printers: [] });
+    expect(await sut.getFarm()).toMatchObject({ online: false, printers: [] });
   });
 
   it('joins the print on a printer with its plate', async () => {

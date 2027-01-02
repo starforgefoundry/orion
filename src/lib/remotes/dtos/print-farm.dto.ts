@@ -170,9 +170,6 @@ export type BudgetResetDto = v.InferOutput<typeof budgetResetDto>;
 export const bindButtonDto = v.object({ buttonId: id, printerId: v.nullable(id) });
 export type BindButtonDto = v.InferOutput<typeof bindButtonDto>;
 
-export const farmSettingsDto = v.object({ enabled: v.boolean() });
-export type FarmSettingsDto = v.InferOutput<typeof farmSettingsDto>;
-
 export const deviceCodeDto = v.object({ code: text });
 export type DeviceCodeDto = v.InferOutput<typeof deviceCodeDto>;
 
@@ -367,8 +364,6 @@ export type PrinterView = {
 };
 
 export type FarmView = {
-  /** `false`: the present Bambuddy flow applies, and the farm pages are off. */
-  enabled: boolean;
   /** `false`: "farm offline". `printers` is then empty. */
   online: boolean;
   dispatch: {

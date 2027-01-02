@@ -9,7 +9,6 @@ import {
 import { DEFAULT_PRINT_PRICING, type PrintPricing } from '$lib/utils/print-pricing';
 import type {
   autoplateSettings,
-  bambuddySettings,
   carBayAvailabilityDto,
   classSettingsDto,
   memberSquareSettingsDto,
@@ -17,7 +16,6 @@ import type {
   printRequestSquareSettings,
 } from '$lib/remotes/dtos/settings.dto';
 import type { MaterialTypeOrderDto } from '$lib/remotes/dtos/print-materials.dto';
-import type { FarmSettingsDto } from '$lib/remotes/dtos/print-farm.dto';
 import type { SquareHoursSyncStatus } from '$lib/remotes/dtos/hours.dto';
 import { DEFAULT_SPACE_HOURS, type WeeklyHours } from '$lib/utils/hours';
 import { eq, sql } from 'drizzle-orm';
@@ -31,7 +29,6 @@ export type SettingsMap = {
   printRequestSquare: v.InferOutput<typeof printRequestSquareSettings>;
   printPricing: PrintPricing;
   classSettings: v.InferOutput<typeof classSettingsDto>;
-  bambuddy: v.InferOutput<typeof bambuddySettings>;
   autoplate: v.InferOutput<typeof autoplateSettings>;
   carBayRates: CarBayRates;
   carBayPolicy: CarBayPolicy;
@@ -43,8 +40,6 @@ export type SettingsMap = {
   squareHoursSync: SquareHoursSyncStatus;
   staffScheduleCalendar: SharedCalendar;
   hoursCalendar: SharedCalendar;
-  /** Off: prints go through Bambuddy as before. */
-  farm: FarmSettingsDto;
   /** One row for all pods, so only one of them reports an outage. */
   farmOutage: { offline: boolean };
 };
@@ -64,10 +59,6 @@ const defaults: SettingsMap = {
   printPricing: DEFAULT_PRINT_PRICING,
   classSettings: {
     discordWebhookUrl: '',
-  },
-  bambuddy: {
-    serverUrl: '',
-    apiKey: '',
   },
   autoplate: {
     serverUrl: '',
@@ -92,7 +83,6 @@ const defaults: SettingsMap = {
   squareHoursSync: { syncedAt: '', ok: true, message: '' },
   staffScheduleCalendar: { calendarId: '' },
   hoursCalendar: { calendarId: '' },
-  farm: { enabled: false },
   farmOutage: { offline: false },
 };
 

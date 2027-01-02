@@ -18,7 +18,6 @@ import type {
 import { PRINTER_STATUS } from '$lib/remotes/dtos/print-farm.dto';
 import { ConflictError, NotFoundError } from '$lib/errors';
 import {
-  FarmOfflineError,
   type FarmCommand,
   type FarmPrint,
   type FarmPrinter,
@@ -42,8 +41,6 @@ const OFFLINE_AFTER_MS = 60_000;
 const STALE_AFTER_MS = 10_000;
 const BUTTON_LIVE_FOR = Duration.fromObject({ seconds: 30 });
 const STOP_ACTION: components['schemas']['ErrorAction']['id'] = 'stop';
-
-const FARM_OFF: FarmView = { enabled: false, online: false, dispatch: null, printers: [] };
 
 const LIVE_STATUS: Partial<Record<FarmPrinter['state'], PrinterStatus>> = {
   paused: PRINTER_STATUS.PAUSED,
@@ -187,32 +184,9 @@ class PrinterViews {
 
 /** Live state and commands of the printers. */
 export class FarmService extends BaseService {
-  /** With the farm off, Bambuddy can control the same printers. */
-  private async requireOn() {
-    const { enabled } = await this.settingsRepository.getSetting('farm');
-    if (!enabled) throw new ConflictError('The farm is off');
-  }
-
-  /** Bambuddy controls the printers next, so OrionFarm must not start a plate. */
-  async setEnabled(enabled: boolean, actor: string) {
-    if (enabled && !(await this.farmRepository.isHealthy())) throw new FarmOfflineError();
-    if (!enabled) await this.stopStarts(actor);
-    await this.settingsRepository.setSetting('farm', { enabled });
-  }
-
-  /** An OrionFarm that does not answer must not keep the farm on. */
-  private async stopStarts(actor: string) {
-    await this.farmRepository.setDispatch(false, actor).catch((error) => {
-      if (!(error instanceof FarmOfflineError)) throw error;
-      console.warn('OrionFarm did not confirm the stop of the automatic starts:', error);
-    });
-  }
-
   async getFarm(): Promise<FarmView> {
-    const { enabled } = await this.settingsRepository.getSetting('farm');
-    if (!enabled) return FARM_OFF;
     const list = await livePrinters(this);
-    if (!list) return { ...FARM_OFF, enabled };
+    if (!list) return { online: false, dispatch: null, printers: [] };
 
     const { printers, dispatch } = list;
     const [records, materials] = await Promise.all([
@@ -227,7 +201,6 @@ export class FarmService extends BaseService {
       new Map(materials.map((material) => [material.id, toFarmMaterial(material)])),
     );
     return {
-      enabled,
       online: true,
       dispatch: {
         on: dispatch.on,
@@ -241,7 +214,6 @@ export class FarmService extends BaseService {
   }
 
   private async send(printerId: string, command: FarmCommand): Promise<CommandResult> {
-    await this.requireOn();
     const { result, detail } = await this.farmRepository.command(printerId, command);
     return { result, detail: detail ?? '' };
   }
@@ -321,7 +293,6 @@ export class FarmService extends BaseService {
   }
 
   async setMaintenance({ printerId, on, note }: MaintenanceDto, actor: string) {
-    await this.requireOn();
     await this.farmRepository.setMode(printerId, {
       mode: on ? 'maintenance' : 'control',
       actor,
@@ -330,12 +301,10 @@ export class FarmService extends BaseService {
   }
 
   async setDispatch(on: boolean, actor: string) {
-    await this.requireOn();
     await this.farmRepository.setDispatch(on, actor);
   }
 
   async assignSlot({ printerId, slot, materialId }: AssignSlotDto, actor: string) {
-    await this.requireOn();
     const [printer, materials] = await Promise.all([
       this.findPrinter(printerId),
       this.printMaterialsRepository.getActive(),
@@ -346,7 +315,6 @@ export class FarmService extends BaseService {
   }
 
   async getCameraTicket(printerId: string): Promise<CameraTicket> {
-    await this.requireOn();
     const { kind, url, expires_at } = await this.farmRepository.createStreamTicket(printerId);
     return { kind, url, expiresDate: utc(expires_at) };
   }

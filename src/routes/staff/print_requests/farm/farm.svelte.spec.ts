@@ -20,7 +20,7 @@ describe(Farm.name, () => {
       current: { active: [], queued, held: [] },
     } as unknown as ReturnType<typeof getPlateQueue>);
     vi.mocked(getFarm).mockReturnValue({
-      current: { enabled: true, online: true, dispatch: null, printers: [] },
+      current: { online: true, dispatch: null, printers: [] },
     } as unknown as ReturnType<typeof getFarm>);
     return new Farm();
   }

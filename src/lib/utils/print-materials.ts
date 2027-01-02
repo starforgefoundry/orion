@@ -9,10 +9,10 @@ export function randomTagId() {
   return Array.from(bytes, (byte) => TAG_ID_ALPHABET[byte % TAG_ID_ALPHABET.length]).join('');
 }
 
-/** Printer labels read "SF-" and then the printer's Bambuddy name without spaces. */
+/** Printer labels read "SF-" and then the name of the printer without spaces. */
 export const PRINTER_LABEL_PREFIX = 'SF-';
 
-/** Printed on the empty slot card. Scanning it in a slot's position clears that AMS slot. */
+/** Printed on the empty slot card. A scan of it changes nothing in its AMS slot. */
 export const EMPTY_SLOT_TAG_ID = 'EMPTY---';
 
 /** e.g. "PLA Basic · Jade White". */

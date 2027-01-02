@@ -2,7 +2,6 @@ import { submitWithToast } from '$lib/frontend/form-submit';
 import { modalManager } from '$lib/frontend/modal-manager.svelte';
 import { pollQuery } from '$lib/frontend/poll-query.svelte';
 import type { FarmJobView, PlateView, ProjectFileView } from '$lib/remotes/dtos/print-farm.dto';
-import { getFarmSettings } from '$lib/remotes/endpoints/farm-settings.remote';
 import {
   sendPrintBill,
   setAdditionalFee,
@@ -46,23 +45,18 @@ export function projectFileVersions(files: ProjectFileView[]) {
   );
 }
 
-/** The plates and the price of a request. Empty while the farm is off. Call during component init. */
+/** The plates and the price of a request. Call during component init. */
 export class RequestPlates {
-  readonly enabled = $derived(getFarmSettings().current?.enabled ?? false);
-  private readonly query = $derived.by(() =>
-    this.enabled ? getRequestPlates(this.getRequestId()) : undefined,
-  );
+  private readonly query = $derived.by(() => getRequestPlates(this.getRequestId()));
 
   constructor(private readonly getRequestId: () => string) {}
 
   poll() {
-    pollQuery(() => ({ refresh: async () => await this.query?.refresh() }), {
-      intervalMs: FARM_POLL_MS,
-    });
+    pollQuery(() => this.query, { intervalMs: FARM_POLL_MS });
   }
 
   get data() {
-    return this.query?.current;
+    return this.query.current;
   }
 
   /** With no plates, the form of the payment applies. */

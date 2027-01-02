@@ -2,6 +2,25 @@ import type { PrintMaterial } from '$lib/server/db/schema';
 import type { FarmPrinter } from '$lib/server/repositories/farm.repository';
 import type { ServiceRepositories } from '$lib/server/services/base.service';
 import { filamentProfiles, toSlotSetting } from '$lib/server/utils/print-profiles';
+import { PRINTER_LABEL_PREFIX } from '$lib/utils/print-materials';
+
+/** Old labels have it before the name of the printer, e.g. "SF-StarforgeP1SD" for "P1S D". */
+const SPACE_NAME = /^(starforge|sf)(?=.)/;
+
+const compact = (name: string) => name.replaceAll(' ', '').toLowerCase();
+const withoutSpaceName = (name: string) => compact(name).replace(SPACE_NAME, '');
+
+/** Undefined when more than one printer fits, because a wrong printer gets wrong filaments. */
+export function printerForLabel<Printer extends { name: string }>(
+  printers: Printer[],
+  label: string,
+) {
+  if (!label.startsWith(PRINTER_LABEL_PREFIX)) return undefined;
+  const labelName = label.slice(PRINTER_LABEL_PREFIX.length);
+  return [compact, withoutSpaceName]
+    .map((toKey) => printers.filter(({ name }) => toKey(name) === toKey(labelName)))
+    .find((fits) => fits.length === 1)?.[0];
+}
 
 /** Tells OrionFarm the material of a slot, with the setting of its hosted preset. */
 export async function assignSlot(

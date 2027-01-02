@@ -1,23 +1,3 @@
-// Bambuddy names filaments the way a vendor's catalogue does ("Bambu PLA Basic", "rPETG"), but the
-// AMS slot command wants the fields Bambu Studio would have sent. These functions rebuild those
-// fields the same way Bambuddy's own Configure AMS Slot dialog does.
-
-const MATERIAL_TYPES = [
-  'PLA',
-  'PETG',
-  'PCTG',
-  'ABS',
-  'ASA',
-  'TPU',
-  'PC',
-  'PA',
-  'NYLON',
-  'PVA',
-  'HIPS',
-  'PP',
-  'PET',
-];
-
 const GENERIC_FILAMENT_IDS: Record<string, string> = {
   PLA: 'GFL99',
   'PLA-CF': 'GFL98',
@@ -52,25 +32,6 @@ const NOZZLE_TEMPS: [match: (material: string) => boolean, min: number, max: num
 ];
 
 const DEFAULT_NOZZLE_TEMPS = { min: 190, max: 230 };
-
-// Two-letter codes like PA and PC turn up inside ordinary trade names — "Panchroma" is not a
-// polyamide — so only longer codes are worth matching mid-word.
-const LOOSE_MATCH_MIN_LENGTH = 3;
-
-/**
- * The stock material a vendor's trade name is built on. Whole words win first so "PLA Support for
- * PETG" is not read as PET, then a loose match catches names that run the material together with
- * something else, like HTPLA, rPETG or NylonX.
- */
-export function baseMaterial(name: string): string | null {
-  const upper = name.toUpperCase();
-
-  return (
-    MATERIAL_TYPES.find((type) => new RegExp(`\\b${type}\\b`).test(upper)) ??
-    MATERIAL_TYPES.find((type) => type.length >= LOOSE_MATCH_MIN_LENGTH && upper.includes(type)) ??
-    null
-  );
-}
 
 /** The closest stock Bambu filament for a material, so firmware still recognises a custom preset. */
 export function genericFilamentId(material: string): string {

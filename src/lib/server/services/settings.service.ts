@@ -59,45 +59,6 @@ export class SettingsService extends BaseService {
     return await this.settingsRepository.setSetting('printRequest', { ...current, ...value });
   }
 
-  async getBambuddySettings() {
-    const { serverUrl, apiKey } = await this.settingsRepository.getSetting('bambuddy');
-
-    return { serverUrl, hasApiKey: apiKey !== '' };
-  }
-
-  async setBambuddySettings(value: { serverUrl: string; apiKey: string }) {
-    const current = await this.settingsRepository.getSetting('bambuddy');
-
-    await this.settingsRepository.setSetting('bambuddy', {
-      serverUrl: value.serverUrl,
-      apiKey: value.apiKey === '' ? current.apiKey : value.apiKey,
-    });
-
-    return await this.getBambuddySettings();
-  }
-
-  async getBambuddyStatus() {
-    const config = await this.settingsRepository.getSetting('bambuddy');
-
-    if (!config.serverUrl || !config.apiKey) {
-      return { connected: false as const, reason: 'No Bambuddy server is configured.' };
-    }
-
-    try {
-      const [user, printers] = await Promise.all([
-        this.bambuddyRepository.getCurrentUser(config),
-        this.bambuddyRepository.listPrinters(config),
-      ]);
-
-      return { connected: true as const, username: user.username, printerCount: printers.length };
-    } catch (cause) {
-      return {
-        connected: false as const,
-        reason: cause instanceof Error ? cause.message : 'Bambuddy rejected the request.',
-      };
-    }
-  }
-
   async getAutoplateSettings() {
     const { apiKey, ...settings } = await this.settingsRepository.getSetting('autoplate');
 

@@ -49,9 +49,7 @@
         <Table.Head>Request</Table.Head>
         <Table.Head class="hidden md:table-cell">Customer</Table.Head>
         <Table.Head>Status</Table.Head>
-        {#if plates.enabled}
-          <Table.Head class="hidden lg:table-cell">Plates</Table.Head>
-        {/if}
+        <Table.Head class="hidden lg:table-cell">Plates</Table.Head>
         <Table.Head class="hidden sm:table-cell">Payment</Table.Head>
         <Table.Head class="text-right">Price</Table.Head>
       </Table.Row>
@@ -82,13 +80,11 @@
                 : REQUEST_STATUS_DISPLAY[print.status]}
             />
           </Table.Cell>
-          {#if plates.enabled}
-            <Table.Cell class="hidden lg:table-cell">
-              {#if summary}<PlateStatuses {summary} />{:else}<span class="text-muted-foreground"
-                  >—</span
-                >{/if}
-            </Table.Cell>
-          {/if}
+          <Table.Cell class="hidden lg:table-cell">
+            {#if summary}<PlateStatuses {summary} />{:else}<span class="text-muted-foreground"
+                >—</span
+              >{/if}
+          </Table.Cell>
           <Table.Cell class="hidden sm:table-cell">
             {#if print.payment}
               <StatusIndicator display={paymentStatusDisplay(print.payment)} />
@@ -106,10 +102,7 @@
         </Table.Row>
       {:else}
         <Table.Row>
-          <Table.Cell
-            colspan={plates.enabled ? 6 : 5}
-            class="h-20 text-center text-muted-foreground"
-          >
+          <Table.Cell colspan={6} class="h-20 text-center text-muted-foreground">
             No print requests found.
           </Table.Cell>
         </Table.Row>

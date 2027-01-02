@@ -43,11 +43,6 @@ export const publicPrintRequestFormDto = v.object({
 export type PublicPrintRequestFormDto = v.InferInput<typeof publicPrintRequestFormDto>;
 export type PublicPrintMaterialDto = PublicPrintRequestFormDto['materials'][number];
 
-export const bambuddySettings = v.object({
-  serverUrl: v.pipe(v.string(), v.url('Enter a valid server URL')),
-  apiKey: v.string(),
-});
-
 export const autoplateSettings = v.object({
   serverUrl: v.pipe(v.string(), v.url('Enter a valid server URL')),
   apiKey: v.string(),

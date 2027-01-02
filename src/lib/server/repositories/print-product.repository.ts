@@ -44,19 +44,6 @@ export class PrintProductRepository extends BaseRepository {
     return product;
   }
 
-  /** The product of a material from the Bambuddy catalog, made on first use. */
-  async findOrCreate(product: Omit<InferInsertModel<typeof schema.printFilamentProduct>, 'id'>) {
-    const [row] = await this.db
-      .insert(schema.printFilamentProduct)
-      .values(product)
-      .onConflictDoUpdate({
-        target: [schema.printFilamentProduct.vendor, schema.printFilamentProduct.materialType],
-        set: { vendor: product.vendor },
-      })
-      .returning();
-    return row;
-  }
-
   async create(product: InferInsertModel<typeof schema.printFilamentProduct>) {
     try {
       const [row] = await this.db.insert(schema.printFilamentProduct).values(product).returning();

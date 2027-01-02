@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import QueryState from '$lib/frontend/components/QueryState.svelte';
   import { onMount } from 'svelte';
@@ -19,12 +18,6 @@
 
   const farm = shareFarm(new Farm());
   const title = $derived(TABS.find((tab) => tab.href === page.url.pathname)?.title);
-
-  $effect(() => {
-    if (farm.query.current?.enabled === false) {
-      void goto('/staff/print_requests/queue', { replaceState: true });
-    }
-  });
 
   onMount(() => {
     const id = page.url.searchParams.get('id');
@@ -50,10 +43,6 @@
 </div>
 
 <QueryState query={farm.query} label="farm">
-  {#snippet children(view)}
-    {#if view.enabled}
-      <FarmNotices {farm} />
-      {@render content()}
-    {/if}
-  {/snippet}
+  <FarmNotices {farm} />
+  {@render content()}
 </QueryState>

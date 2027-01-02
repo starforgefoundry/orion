@@ -53,7 +53,7 @@ describeWithDatabase('PrintProfileService', () => {
   });
 
   it('names the plugin in a machine, so that OrcaSlicer prints through it', async () => {
-    const settings = { machine_start_gcode: 'G28', printer_agent: 'bambuddy' };
+    const settings = { machine_start_gcode: 'G28', printer_agent: 'other' };
     await sut.publish(
       preset({ kind: 'machine', inherits: 'Bambu Lab P1S 0.4 nozzle', settings }),
       STAFF,

@@ -4,7 +4,6 @@ import {
   getPrintRequestById,
   getPrintRequestDownloadUrl,
 } from '$lib/remotes/endpoints/print-request.remote';
-import { getFarmSettings } from '$lib/remotes/endpoints/farm-settings.remote';
 import { getRequestPlates } from '$lib/remotes/endpoints/print-queue.remote';
 import { PLATE_STATUS, type PlateStatus } from '$lib/utils/print-farm';
 import { factory } from '../../../../test/factory';
@@ -18,7 +17,6 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn() }));
 vi.mock('$app/state', () => ({
   page: { url: new URL('https://orion.test/staff/print_requests/farm/queue?printer=p1s-1&id=1') },
 }));
-vi.mock('$lib/remotes/endpoints/farm-settings.remote', () => ({ getFarmSettings: vi.fn() }));
 vi.mock('$lib/remotes/endpoints/print-queue.remote', () => ({ getRequestPlates: vi.fn() }));
 vi.mock('$lib/remotes/endpoints/print-payment.remote', () => ({}));
 vi.mock('../farm/farm.svelte', () => ({ FARM_POLL_MS: 0 }));
@@ -61,14 +59,11 @@ function detailFor({
   isQuote = false,
   payment,
   fileNames = [],
-  plates,
+  plates = [],
   feeEditable = true,
 }: RequestShape) {
-  vi.mocked(getFarmSettings).mockReturnValue({
-    current: { enabled: !!plates },
-  } as unknown as ReturnType<typeof getFarmSettings>);
   vi.mocked(getRequestPlates).mockReturnValue({
-    current: { plates: plates?.map((status) => factory.plateView({ status })), feeEditable },
+    current: { plates: plates.map((status) => factory.plateView({ status })), feeEditable },
   } as unknown as ReturnType<typeof getRequestPlates>);
   vi.mocked(getPrintRequestById).mockReturnValue({
     current: {

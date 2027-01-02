@@ -3,7 +3,6 @@
   import { Button } from '$lib/components/ui/button';
   import { Spinner } from '$lib/components/ui/spinner';
   import PageHeader from '$lib/frontend/components/PageHeader.svelte';
-  import { getFarmSettings } from '$lib/remotes/endpoints/farm-settings.remote';
   import CircleCheckIcon from '@lucide/svelte/icons/circle-check';
   import CircleXIcon from '@lucide/svelte/icons/circle-x';
   import { BarqodeStream } from 'barqode';
@@ -11,7 +10,6 @@
   import { AMS_SLOT_COUNT, AmsScanner, CAMERA_CONSTRAINTS } from './ams-scanner.svelte';
 
   const scanner = new AmsScanner();
-  const farmEnabled = $derived(getFarmSettings().current?.enabled ?? false);
   let cameFromOrion = false;
 
   afterNavigate(({ from }) => (cameFromOrion = from !== null));
@@ -24,7 +22,7 @@
   onMount(() => scanner.start());
 </script>
 
-<PageHeader title="Scan AMS" onBack={farmEnabled ? goBack : undefined} />
+<PageHeader title="Scan AMS" onBack={goBack} />
 
 <!-- Sized to the viewport so the video never pushes the controls off screen. -->
 <div

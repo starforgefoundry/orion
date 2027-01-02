@@ -31,7 +31,6 @@ Rules for all functions:
 | `getFailedResults` query     | —                                                                     | `FailedResult[]` |
 | `applyResultAgain`           | `outboxId`                                                            | —                |
 
-- `FarmView.enabled = false`: the farm is off, and the Bambuddy flow of today applies. Do not show the farm pages.
 - `FarmView.online = false`: show "farm offline". `printers` is empty then.
 - `PrinterView.status` is the status word of 4.1. The server calculates it.
 - `pause` and `resume` need `printId` = `PrinterView.print.id`.
@@ -122,7 +121,7 @@ The first file of each `printerModel` is the newest version. The download has th
 
 - A material has `productId`. All colors of a product have the same prices.
 - `baseType` is the filament type of the slicer, for example `PLA`.
-- With the farm on, `createPrintMaterial` and `updatePrintMaterial` need `filament.colorHex` (`#RRGGBB`), and `getFilamentCatalog` gives the products of Orion.
+- `createPrintMaterial` and `updatePrintMaterial` need the `vendor` and the `materialType` of a product, and `filament.colorHex` (`#RRGGBB`).
 
 ## Budgets: `print-budget.remote.ts`
 
@@ -137,19 +136,18 @@ The first file of each `printerModel` is the newest version. The download has th
 
 ## Settings: `farm-settings.remote.ts`
 
-| Function                                   | Input                                     | Output            |
-| ------------------------------------------ | ----------------------------------------- | ----------------- |
-| `getFarmSettings` query, `setFarmSettings` | `{ enabled }`                             | `{ enabled }`, —  |
-| `getPrintProfiles` query                   | —                                         | `ProfileView[]`   |
-| `getFarmButtons` query                     | —                                         | `FarmButton[]`    |
-| `addFarmButton`                            | —                                         | `FarmButtonToken` |
-| `renewFarmButtonToken`                     | `buttonId`                                | `FarmButtonToken` |
-| `bindFarmButton`                           | `{ buttonId, printerId: string \| null }` | —                 |
-| `removeFarmButton`, `identifyFarmButton`   | `buttonId`                                | —                 |
-| `getPluginTokens` query                    | —                                         | `PluginToken[]`   |
-| `revokePluginToken`                        | `tokenId`                                 | —                 |
-| `findDeviceSignIn`                         | `{ code }`                                | `DeviceRequest`   |
-| `answerDeviceSignIn`                       | `{ code, approve }`                       | —                 |
+| Function                                 | Input                                     | Output            |
+| ---------------------------------------- | ----------------------------------------- | ----------------- |
+| `getPrintProfiles` query                 | —                                         | `ProfileView[]`   |
+| `getFarmButtons` query                   | —                                         | `FarmButton[]`    |
+| `addFarmButton`                          | —                                         | `FarmButtonToken` |
+| `renewFarmButtonToken`                   | `buttonId`                                | `FarmButtonToken` |
+| `bindFarmButton`                         | `{ buttonId, printerId: string \| null }` | —                 |
+| `removeFarmButton`, `identifyFarmButton` | `buttonId`                                | —                 |
+| `getPluginTokens` query                  | —                                         | `PluginToken[]`   |
+| `revokePluginToken`                      | `tokenId`                                 | —                 |
+| `findDeviceSignIn`                       | `{ code }`                                | `DeviceRequest`   |
+| `answerDeviceSignIn`                     | `{ code, approve }`                       | —                 |
 
 - A button token is shown one time. Orion does not store it.
 - The page `/staff/device` is necessary: the plugin opens it. The staff member types the code there. Show the device name of `findDeviceSignIn`, then "Approve" and "Deny". Do not take the code from the URL.
@@ -176,5 +174,5 @@ pnpm db:migrate && pnpm db:seed && pnpm dev
 
 - The seed does not write the slots, because OrionFarm owns them. Assign them on the farm page, with the slots of the table.
 - The seeded requests have names that start with "Farm - ". The printers of the seeded prints are `p1s-1` and `h2s-1`.
-- `FARM_URL` and `FARM_TOKEN` select the OrionFarm server. With no `FARM_URL`, the pages show "farm offline", and the queue works.
+- `FARM_URL` and `FARM_TOKEN` select the OrionFarm server. With no `FARM_URL`, the pages show "farm offline", the queue works, and Orion does not read `farm.outbox`.
 - `pnpm farm:generate` makes the types in `src/lib/server/farm/` from `contracts/`.
