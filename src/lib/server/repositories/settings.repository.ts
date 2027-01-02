@@ -17,9 +17,10 @@ import type {
   printRequestSquareSettings,
 } from '$lib/remotes/dtos/settings.dto';
 import type { MaterialTypeOrderDto } from '$lib/remotes/dtos/print-materials.dto';
+import type { FarmSettingsDto } from '$lib/remotes/dtos/print-farm.dto';
 import type { SquareHoursSyncStatus } from '$lib/remotes/dtos/hours.dto';
 import { DEFAULT_SPACE_HOURS, type WeeklyHours } from '$lib/utils/hours';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type * as v from 'valibot';
 
 /** A Google calendar that Orion owns for everyone. Empty until someone first asks for it. */
@@ -42,6 +43,10 @@ export type SettingsMap = {
   squareHoursSync: SquareHoursSyncStatus;
   staffScheduleCalendar: SharedCalendar;
   hoursCalendar: SharedCalendar;
+  /** Off: prints go through Bambuddy as before. */
+  farm: FarmSettingsDto;
+  /** One row for all pods, so only one of them reports an outage. */
+  farmOutage: { offline: boolean };
 };
 
 const defaults: SettingsMap = {
@@ -87,7 +92,11 @@ const defaults: SettingsMap = {
   squareHoursSync: { syncedAt: '', ok: true, message: '' },
   staffScheduleCalendar: { calendarId: '' },
   hoursCalendar: { calendarId: '' },
+  farm: { enabled: false },
+  farmOutage: { offline: false },
 };
+
+const FARM_OUTAGE_KEY = 'farmOutage' satisfies keyof SettingsMap;
 
 export class SettingsRepository extends BaseRepository {
   /** The saved value without defaults filled in, or undefined when it was never saved. */
@@ -130,5 +139,20 @@ export class SettingsRepository extends BaseRepository {
       .returning();
 
     return updated.value as SettingsMap[K];
+  }
+
+  /** Returns true for the one caller that changes the state. */
+  async setFarmOutage(offline: boolean) {
+    const value: SettingsMap['farmOutage'] = { offline };
+    const rows = await this.db
+      .insert(schema.settings)
+      .values({ key: FARM_OUTAGE_KEY, value })
+      .onConflictDoUpdate({
+        target: schema.settings.key,
+        set: { value },
+        setWhere: sql`${schema.settings.value} ->> 'offline' <> ${String(offline)}`,
+      })
+      .returning();
+    return rows.length > 0;
   }
 }

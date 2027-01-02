@@ -1,5 +1,7 @@
+import { ConflictError } from '$lib/errors';
 import type { Payment } from '$lib/server/db/schema';
 import {
+  isEditable,
   PaymentError,
   PaymentStateError,
   type NewPayment,
@@ -74,6 +76,14 @@ export async function cancelPayment(repos: PaymentRepositories, payment: Payment
   throw new PaymentStateError(PAYMENT_CHANGED_MESSAGE);
 }
 
+/** Bills from before Orion billing were sent as Square invoices, which must not stay payable. */
+export async function replaceInvoice(repos: PaymentRepositories, payment: Payment | null) {
+  if (!payment?.squareInvoiceId || !isEditable(payment)) return;
+  await repos.paymentRepository.startInvoiceReplacement(payment);
+  await repos.squareRepository.cancelInvoice(payment.squareInvoiceId);
+  await repos.paymentRepository.clearInvoice(payment);
+}
+
 /**
  * Holds the amount on the card without taking it, so a booking that falls through can be
  * voided instead of refunded. The payment stays pending until `capturePayment`.
@@ -117,6 +127,13 @@ export async function voidPayment(repos: PaymentRepositories, payment: Payment) 
     await repos.squareRepository.cancelPayment(payment.squarePaymentId);
   }
   return await repos.paymentRepository.update(payment.id, { status: PAYMENT_STATUS.CANCELED });
+}
+
+/** The customer answers the price that the page showed, not a price that changed since then. */
+export function requireVersion(payment: Payment, quoteVersion: number) {
+  if (payment.quoteVersion !== quoteVersion) {
+    throw new ConflictError('The price changed. Check the new price, then try again.');
+  }
 }
 
 /**

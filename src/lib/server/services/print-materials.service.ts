@@ -8,10 +8,11 @@ import type {
 import { EMPTY_SLOT_TAG_ID, materialLabel } from '$lib/utils/print-materials';
 import { ConflictError, NotFoundError, UserError } from '$lib/errors';
 import type { PrintMaterial } from '$lib/server/db/schema';
-import type {
-  BambuddyColor,
-  BambuddyConfig,
-  BambuddySlotFilament,
+import {
+  printerForLabel,
+  type BambuddyColor,
+  type BambuddyConfig,
+  type BambuddySlotFilament,
 } from '$lib/server/repositories/bambuddy.repository';
 import { BaseService } from '$lib/server/services/base.service';
 import {
@@ -20,6 +21,8 @@ import {
   nozzleTemps,
   toTrayColor,
 } from '$lib/server/utils/bambu-filament';
+import { assignSlot } from '$lib/server/utils/farm-slots';
+import { addMaterialPresets } from '$lib/server/utils/print-profiles';
 import { byChromaticOrder } from '$lib/utils/color-order';
 
 // Bambuddy's colour inventory says "Bambu Lab" where its filament table says "Bambu".
@@ -32,6 +35,17 @@ function filamentName(vendor: string, material: string) {
 /** A slot scanned with the empty slot card. */
 const EMPTY_SLOT = null;
 type ScannedSlot = PrintMaterial | typeof EMPTY_SLOT;
+
+const DEFAULT_BASE_TYPE = 'PLA';
+const EXTERNAL_SPOOL_AMS_ID = 255;
+
+function requireSlots(printerName: string, slots: unknown[], scanned: ScannedSlot[]) {
+  if (slots.length < scanned.length) {
+    throw new UserError(
+      `${printerName} does not have a slot for each card (slots: ${slots.length}, cards: ${scanned.length})`,
+    );
+  }
+}
 
 function isRecognized(slot: ScannedSlot | undefined): slot is ScannedSlot {
   return slot !== undefined;
@@ -47,7 +61,9 @@ export class PrintMaterialsService extends BaseService {
     const resolved = await this.resolveFilament(filament);
     await this.assertFilamentFree(resolved);
 
-    return await this.printMaterialsRepository.create({ available, tagId, ...resolved });
+    const material = await this.printMaterialsRepository.create({ available, tagId, ...resolved });
+    if (await this.usesFarm()) await addMaterialPresets(this, material);
+    return material;
   }
 
   async updateMaterial({ id, tagId, filament, ...flags }: UpdatePrintMaterialDto) {
@@ -56,11 +72,13 @@ export class PrintMaterialsService extends BaseService {
     const resolved = filament && (await this.resolveFilament(filament));
     if (resolved) await this.assertFilamentFree(resolved, id);
 
-    return await this.printMaterialsRepository.update(id, {
+    const material = await this.printMaterialsRepository.update(id, {
       ...flags,
       ...(tagId !== undefined && { tagId }),
       ...resolved,
     });
+    if (resolved && (await this.usesFarm())) await addMaterialPresets(this, material);
+    return material;
   }
 
   async getMaterialTypeOrder() {
@@ -95,7 +113,38 @@ export class PrintMaterialsService extends BaseService {
     if (clash) throw new ConflictError(`${materialLabel(clash)} is already a material`);
   }
 
-  private async resolveFilament({ vendor, materialType, colorName }: MaterialFilamentDto) {
+  private async usesFarm() {
+    return (await this.settingsRepository.getSetting('farm')).enabled;
+  }
+
+  private async resolveFilament(filament: MaterialFilamentDto) {
+    return (await this.usesFarm())
+      ? await this.resolveProductColor(filament)
+      : await this.resolveBambuddyFilament(filament);
+  }
+
+  private async resolveProductColor(filament: MaterialFilamentDto) {
+    const { vendor, materialType, colorName, colorHex } = filament;
+    const product = (await this.printProductRepository.getAll()).find(
+      (candidate) => candidate.vendor === vendor && candidate.materialType === materialType,
+    );
+    if (!product) throw new NotFoundError(`Add the product ${vendor} ${materialType} first`);
+    if (!colorHex) throw new UserError('Type the color value');
+
+    const sameProduct = (await this.printMaterialsRepository.getAll()).find(
+      (material) => material.productId === product.id,
+    );
+    return {
+      filamentId: sameProduct?.filamentId ?? genericFilamentId(product.baseType),
+      vendor,
+      materialType,
+      colorName,
+      colorHex,
+      productId: product.id,
+    };
+  }
+
+  private async resolveBambuddyFilament({ vendor, materialType, colorName }: MaterialFilamentDto) {
     const material = (await this.getFilamentCatalog())
       .find((entry) => entry.vendor === vendor)
       ?.materials.find((entry) => entry.material === materialType);
@@ -105,13 +154,48 @@ export class PrintMaterialsService extends BaseService {
       throw new UserError(`Bambuddy has no ${materialLabel({ materialType, colorName })}`);
     }
 
+    const product = await this.printProductRepository.findOrCreate({
+      vendor,
+      materialType,
+      baseType: baseMaterial(materialType) ?? DEFAULT_BASE_TYPE,
+    });
     return {
       filamentId: material.filamentId,
       vendor,
       materialType,
       colorName,
       colorHex: color.hex,
+      productId: product.id,
     };
+  }
+
+  /** The products of Orion, or the catalog of Bambuddy while the farm is off. */
+  async getFilamentCatalog(): Promise<FilamentVendorDto[]> {
+    return (await this.usesFarm())
+      ? await this.getProductCatalog()
+      : await this.getBambuddyCatalog();
+  }
+
+  private async getProductCatalog(): Promise<FilamentVendorDto[]> {
+    const [products, materials] = await Promise.all([
+      this.printProductRepository.getAll(),
+      this.printMaterialsRepository.getActive(),
+    ]);
+    const vendors = Map.groupBy(
+      products.filter((product) => !product.archived),
+      (product) => product.vendor,
+    );
+    return [...vendors].map(([vendor, items]) => ({
+      vendor,
+      materials: items.map(({ id, materialType, baseType }) => {
+        const colors = materials.filter((material) => material.productId === id);
+        return {
+          material: materialType,
+          filamentId: colors[0]?.filamentId ?? genericFilamentId(baseType),
+          colors: colors.map(({ colorName, colorHex }) => ({ name: colorName, hex: colorHex })),
+        };
+      }),
+    }));
   }
 
   /**
@@ -119,7 +203,7 @@ export class PrintMaterialsService extends BaseService {
    * filaments in another. Only combinations that resolve to a filament the printer recognises are
    * offered, because the rest cannot be loaded into a slot.
    */
-  async getFilamentCatalog(): Promise<FilamentVendorDto[]> {
+  private async getBambuddyCatalog(): Promise<FilamentVendorDto[]> {
     const config = await this.bambuddyConfig();
 
     const [colors, builtin] = await Promise.all([
@@ -162,13 +246,7 @@ export class PrintMaterialsService extends BaseService {
       .toSorted((a, b) => a.vendor.localeCompare(b.vendor));
   }
 
-  async updateAMS(printerId: string, updates: { filaments: string[] }) {
-    const config = await this.bambuddyConfig();
-    const printer = await this.bambuddyRepository.findPrinterByLabel(config, printerId);
-    if (!printer) {
-      throw new NotFoundError(`Printer with ID ${printerId} not found on the Bambuddy server`);
-    }
-
+  async updateAMS(printerLabel: string, updates: { filaments: string[] }, actor: string) {
     const materials = await this.getMaterials();
     const scanned = updates.filaments.map((tagId) =>
       tagId === EMPTY_SLOT_TAG_ID
@@ -179,13 +257,35 @@ export class PrintMaterialsService extends BaseService {
       throw new UserError('One or more scanned tags do not match a print material');
     }
 
+    if (await this.usesFarm()) await this.updateFarmSlots(printerLabel, scanned, actor);
+    else await this.updateBambuddySlots(printerLabel, scanned);
+  }
+
+  /** OrionFarm sees an empty slot itself, so the empty slot card changes nothing there. */
+  private async updateFarmSlots(printerLabel: string, scanned: ScannedSlot[], actor: string) {
+    const { printers } = await this.farmRepository.listPrinters();
+    const printer = printerForLabel(printers, printerLabel);
+    if (!printer) throw new NotFoundError(`Printer with ID ${printerLabel} not found`);
+
+    const slots = printer.slots.filter((slot) => slot.ams_id !== EXTERNAL_SPOOL_AMS_ID);
+    requireSlots(printer.name, slots, scanned);
+    for (const [index, material] of scanned.entries()) {
+      if (material !== EMPTY_SLOT) {
+        await assignSlot(this, printer, slots[index].slot, material, actor);
+      }
+    }
+  }
+
+  private async updateBambuddySlots(printerLabel: string, scanned: ScannedSlot[]) {
+    const config = await this.bambuddyConfig();
+    const printer = await this.bambuddyRepository.findPrinterByLabel(config, printerLabel);
+    if (!printer) {
+      throw new NotFoundError(`Printer with ID ${printerLabel} not found on the Bambuddy server`);
+    }
+
     const slots = await this.bambuddyRepository.listAmsSlots(config, printer.id);
 
-    if (slots.length < scanned.length) {
-      throw new UserError(
-        `${printer.name} has ${slots.length} AMS slots but ${scanned.length} filaments were scanned`,
-      );
-    }
+    requireSlots(printer.name, slots, scanned);
 
     for (const [index, material] of scanned.entries()) {
       if (material === EMPTY_SLOT) {
@@ -214,7 +314,7 @@ export class PrintMaterialsService extends BaseService {
 }
 
 function toSlotFilament(material: PrintMaterial): BambuddySlotFilament {
-  const type = baseMaterial(material.materialType) ?? 'PLA';
+  const type = baseMaterial(material.materialType) ?? DEFAULT_BASE_TYPE;
   const temps = nozzleTemps(type);
 
   return {

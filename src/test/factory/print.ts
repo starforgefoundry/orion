@@ -1,5 +1,6 @@
 import type {
   AutoplateJob,
+  PrintFilamentProduct,
   PrintMaterial,
   PrintRequest,
   PrintRequestComment,
@@ -25,6 +26,8 @@ export function printRequest(overrides: Partial<PrintRequest> = {}): PrintReques
     paymentId: null,
     buildplateCount: 1,
     materialCost: 0,
+    additionalFee: 0,
+    holdForPayment: true,
     ...overrides,
   };
 }
@@ -91,6 +94,21 @@ export function printMaterial(overrides: Partial<PrintMaterial> = {}): PrintMate
     materialType: 'PLA Basic',
     colorName: 'Black',
     colorHex: '#000000',
+    productId: newId(),
+    ...overrides,
+  };
+}
+
+export function printFilamentProduct(
+  overrides: Partial<PrintFilamentProduct> = {},
+): PrintFilamentProduct {
+  const id = newId();
+  return {
+    id,
+    vendor: 'Bambu Lab',
+    materialType: `PLA ${id}`,
+    baseType: 'PLA',
+    archived: false,
     ...overrides,
   };
 }

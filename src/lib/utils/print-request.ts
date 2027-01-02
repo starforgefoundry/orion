@@ -10,6 +10,11 @@ export const PRINT_REQUEST_STATUS = {
 } as const;
 export type PrintRequestStatus = EnumValue<typeof PRINT_REQUEST_STATUS>;
 
+export const CLOSED_STATUSES: PrintRequestStatus[] = [
+  PRINT_REQUEST_STATUS.PICKED_UP,
+  PRINT_REQUEST_STATUS.CANCELED,
+];
+
 export const BYTES_PER_MB = 1024 * 1024;
 export const MAX_PRINT_REQUEST_FILES = 50;
 

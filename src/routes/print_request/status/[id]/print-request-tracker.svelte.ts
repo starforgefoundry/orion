@@ -22,12 +22,19 @@ export class PrintRequestTracker {
     this.isCanceled = $derived(this.request?.status === PRINT_REQUEST_STATUS.CANCELED);
   }
 
+  private get quoteVersion() {
+    return this.payment?.quoteVersion ?? 0;
+  }
+
   async approve() {
     await this.respond(true, { success: 'Quote approved', error: 'Could not approve the quote' });
   }
 
   async approveAndPay(sourceId: string) {
-    await this.send(() => respondToPrintRequestQuote({ id: this.id, approve: true, sourceId }));
+    const { id, quoteVersion } = this;
+    await this.send(() =>
+      respondToPrintRequestQuote({ id, approve: true, quoteVersion, sourceId }),
+    );
     toast.success('Quote approved and paid. Thank you!');
   }
 
@@ -48,11 +55,12 @@ export class PrintRequestTracker {
   }
 
   async pay(sourceId: string) {
-    await this.send(() => payPrintRequest({ id: this.id, sourceId }));
+    const { id, quoteVersion } = this;
+    await this.send(() => payPrintRequest({ id, quoteVersion, sourceId }));
     toast.success('Payment received. Thank you!');
   }
 
-  /** A charge with no answer yet is an error, and the page then shows that it is in process. */
+  /** The server refuses an old price, so the page then shows the new one. */
   private async send<T>(answer: () => Promise<T>) {
     try {
       return await answer();
@@ -64,7 +72,11 @@ export class PrintRequestTracker {
 
   private async respond(approve: boolean, messages: { success: string; error: string }) {
     this.responding = true;
-    await submitWithToast(() => respondToPrintRequestQuote({ id: this.id, approve }), messages);
+    const { id, quoteVersion } = this;
+    await submitWithToast(
+      () => this.send(() => respondToPrintRequestQuote({ id, approve, quoteVersion })),
+      messages,
+    );
     this.responding = false;
   }
 }

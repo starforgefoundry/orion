@@ -51,6 +51,8 @@ export type UpdatePrintRequestDiscountDto = v.InferInput<typeof updatePrintReque
 
 export const updatePrintRequestStatusDto = v.object({
   status: v.picklist(enumValues(PRINT_REQUEST_STATUS)),
+  /** Staff confirmed `done` for a request that has plates with no good print. */
+  confirmUnfinished: v.optional(v.boolean(), false),
 });
 
 export type UpdatePrintRequestStatusDto = v.InferInput<typeof updatePrintRequestStatusDto>;
@@ -58,6 +60,8 @@ export type UpdatePrintRequestStatusDto = v.InferInput<typeof updatePrintRequest
 export const respondToQuoteDto = v.object({
   id: v.string(),
   approve: v.boolean(),
+  /** The version of the price that the page showed. */
+  quoteVersion: v.pipe(v.number(), v.integer()),
   sourceId: v.optional(v.pipe(v.string(), v.minLength(1))),
 });
 

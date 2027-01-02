@@ -1,6 +1,6 @@
 import type { FilamentVendorDto } from '$lib/remotes/dtos/print-materials.dto';
 import { factory } from '$test/factory';
-import { newTestService, type ServiceMocks } from '$test/utils';
+import { newTestService, stubSettings, type ServiceMocks } from '$test/utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PrintMaterialsService } from './print-materials.service';
 
@@ -21,6 +21,7 @@ const CATALOG: FilamentVendorDto[] = [
 ];
 
 const BLACK_PLA = { vendor: 'Bambu Lab', materialType: 'PLA Basic', colorName: 'Black' };
+const PRODUCT_ID = 'product-1';
 const RED_PLA = { ...BLACK_PLA, colorName: 'Red' };
 
 describe(PrintMaterialsService.name, () => {
@@ -30,6 +31,10 @@ describe(PrintMaterialsService.name, () => {
   beforeEach(() => {
     ({ sut, mocks } = newTestService(PrintMaterialsService));
     vi.spyOn(sut, 'getFilamentCatalog').mockResolvedValue(CATALOG);
+    stubSettings(mocks.settingsRepository, { farm: { enabled: false } });
+    mocks.printProductRepository.findOrCreate.mockImplementation(async (product) =>
+      factory.printFilamentProduct({ ...product, id: PRODUCT_ID }),
+    );
     mocks.printMaterialsRepository.getAll.mockResolvedValue([]);
     mocks.printMaterialsRepository.getActive.mockResolvedValue([]);
     mocks.printMaterialsRepository.create.mockImplementation(async (row) =>
@@ -61,6 +66,7 @@ describe(PrintMaterialsService.name, () => {
         ...RED_PLA,
         colorHex: '#C12E1F',
         filamentId: 'GFA00',
+        productId: PRODUCT_ID,
       });
     });
 
@@ -119,6 +125,7 @@ describe(PrintMaterialsService.name, () => {
         ...BLACK_PLA,
         colorHex: '#000000',
         filamentId: 'GFA00',
+        productId: PRODUCT_ID,
       });
     });
 
@@ -155,9 +162,9 @@ describe(PrintMaterialsService.name, () => {
 
   describe('updateAMS', () => {
     it('should reset slots scanned with the empty slot card', async () => {
-      mocks.settingsRepository.getSetting.mockResolvedValue({
-        serverUrl: 'http://bambuddy',
-        apiKey: 'key',
+      stubSettings(mocks.settingsRepository, {
+        farm: { enabled: false },
+        bambuddy: { serverUrl: 'http://bambuddy', apiKey: 'key' },
       });
       mocks.bambuddyRepository.findPrinterByLabel.mockResolvedValue({
         id: 7,
@@ -175,7 +182,7 @@ describe(PrintMaterialsService.name, () => {
         factory.printMaterial({ tagId: 'A1B2C3D4' }),
       ]);
 
-      await sut.updateAMS('SF-01', { filaments: ['EMPTY---', 'A1B2C3D4'] });
+      await sut.updateAMS('SF-01', { filaments: ['EMPTY---', 'A1B2C3D4'] }, 'kiosk');
 
       expect(mocks.bambuddyRepository.findPrinterByLabel).toHaveBeenCalledWith(
         expect.anything(),

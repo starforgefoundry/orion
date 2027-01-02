@@ -4,8 +4,10 @@ import { devLoginUser } from '$lib/server/auth/staff';
 import { autoplateService } from '$lib/server/services/autoplate.service';
 import { carBayService } from '$lib/server/services/car-bay.service';
 import { classService } from '$lib/server/services/class.service';
+import { farmOutboxService } from '$lib/server/services/farm-outbox.service';
 import { fileRetentionService } from '$lib/server/services/file-retention.service';
 import { hoursService } from '$lib/server/services/hours.service';
+import { pluginAuthService } from '$lib/server/services/plugin-auth.service';
 import { paymentService } from '$lib/server/services/payment.service';
 import { serviceService } from '$lib/server/services/service.service';
 import { settingsService } from '$lib/server/services/settings.service';
@@ -19,6 +21,9 @@ import { handle as authenticationHandle } from '$lib/server/auth/auth';
 
 const REMINDER_INTERVAL_MS = 5 * 60 * 1000;
 const AUTOPLATE_INTERVAL_MS = 3 * 1000;
+const SIGN_IN_CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
+const FARM_RESULTS_INTERVAL_MS = 2000;
+const FARM_HEALTH_INTERVAL_MS = 60 * 1000;
 const CHARGE_CHECK_INTERVAL_MS = 60 * 1000;
 const NIGHTLY_SYNC_HOUR = 3;
 const HOURS_SYNC_HOUR = 0;
@@ -41,8 +46,16 @@ export const init: ServerInit = () => {
   runEvery(REMINDER_INTERVAL_MS, 'send car bay reminders', () => carBayService.sendDueReminders());
   runEvery(REMINDER_INTERVAL_MS, 'send class reminders', () => classService.sendDueReminders());
   runEvery(REMINDER_INTERVAL_MS, 'send service reminders', () => serviceService.sendDueReminders());
+  runEvery(SIGN_IN_CLEANUP_INTERVAL_MS, 'delete expired device sign-ins', () =>
+    pluginAuthService.deleteExpiredGrants(),
+  );
+  runEvery(FARM_RESULTS_INTERVAL_MS, 'apply farm results', () => farmOutboxService.applyReady());
+  runEvery(FARM_HEALTH_INTERVAL_MS, 'check the farm', () => farmOutboxService.checkHealth());
   runEvery(CHARGE_CHECK_INTERVAL_MS, 'finish stopped charges', () =>
     paymentService.endStoppedCharges(),
+  );
+  runEvery(CHARGE_CHECK_INTERVAL_MS, 'finish stopped refunds', () =>
+    paymentService.endStoppedReleases(),
   );
 
   if (dev) return;

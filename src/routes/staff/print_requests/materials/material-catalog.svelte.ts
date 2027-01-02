@@ -2,26 +2,43 @@ import { downloadFilamentCard } from './filament-card/download';
 import { filterBySearch } from '$lib/frontend/search';
 import { modalManager } from '$lib/frontend/modal-manager.svelte';
 import {
+  getMaterialTypeOrder,
   getPrintMaterials,
   updatePrintMaterial,
 } from '$lib/remotes/endpoints/print-materials.remote';
+import type { ProductView } from '$lib/remotes/dtos/print-farm.dto';
+import { getFarmSettings } from '$lib/remotes/endpoints/farm-settings.remote';
+import {
+  archiveFilamentProduct,
+  getFilamentProducts,
+} from '$lib/remotes/endpoints/print-products.remote';
+import { submitWithToast } from '$lib/frontend/form-submit';
 import type { PrintMaterial } from '$lib/server/db/schema';
-import { materialLabel } from '$lib/utils/print-materials';
+import { byTypeOrder, materialLabel } from '$lib/utils/print-materials';
+import { productName } from './filament-editor.svelte';
+import FilamentModal from './FilamentModal.svelte';
 import MaterialModal from './MaterialModal.svelte';
 import TypeOrderModal from './TypeOrderModal.svelte';
+
+export type ProductGroup = { product: ProductView; materials: PrintMaterial[] };
 
 export class MaterialCatalog {
   searchTerm = $state('');
   downloadingCardId = $state<string | null>(null);
 
   private materials = getPrintMaterials();
+  readonly hasProducts = $derived(getFarmSettings().current?.enabled ?? false);
+  private readonly products = $derived(this.hasProducts ? getFilamentProducts() : undefined);
+  private readonly typeOrder = $derived(
+    this.hasProducts ? getMaterialTypeOrder().current?.types : undefined,
+  );
 
   get loading() {
-    return this.materials.loading;
+    return this.materials.loading || (this.products?.loading ?? false);
   }
 
   get error() {
-    return this.materials.error;
+    return this.materials.error ?? this.products?.error;
   }
 
   get results(): PrintMaterial[] {
@@ -33,12 +50,45 @@ export class MaterialCatalog {
     ]);
   }
 
+  /** The found colors below their product. A search hides the products with no color. */
+  get groups(): ProductGroup[] {
+    const compare = byTypeOrder(this.typeOrder ?? []);
+    return (this.products?.current ?? [])
+      .map((product) => ({
+        product,
+        materials: this.results.filter(({ productId }) => productId === product.id),
+      }))
+      .filter(
+        ({ product, materials }) =>
+          materials.length > 0 || (!product.archived && !this.searchTerm.trim()),
+      )
+      .toSorted((a, b) => compare(a.product.materialType, b.product.materialType));
+  }
+
   create() {
-    modalManager.show(MaterialModal);
+    modalManager.show(this.hasProducts ? FilamentModal : MaterialModal);
   }
 
   edit(material: PrintMaterial) {
-    modalManager.show(MaterialModal, { material });
+    modalManager.show(this.hasProducts ? FilamentModal : MaterialModal, { material });
+  }
+
+  editProduct(product: ProductView) {
+    modalManager.show(FilamentModal, { product });
+  }
+
+  async archiveProduct(product: ProductView) {
+    const confirmed = await modalManager.confirm({
+      title: 'Delete Product',
+      prompt: `Delete "${productName(product)}"?`,
+      confirmText: 'Delete',
+      variant: 'destructive',
+    });
+    if (!confirmed) return;
+    await submitWithToast(() => archiveFilamentProduct({ productId: product.id, archived: true }), {
+      success: 'Product deleted',
+      error: 'Failed to delete the product',
+    });
   }
 
   editTypeOrder() {

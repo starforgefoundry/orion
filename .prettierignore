@@ -10,4 +10,8 @@ bun.lockb
 /drizzle/
 
 src/lib/server/db/migrations/meta/_journal.json
+
+# Copies of the OrionFarm contracts, and the types made from them
+/contracts/
+/src/lib/server/farm/*.d.ts
 .claude

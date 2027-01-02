@@ -1,6 +1,6 @@
 import { HTTP_STATUS } from '$lib/http';
 import { signUrl } from '$lib/server/utils/signed-url';
-import { FILE_ROUTE } from '$lib/server/utils/storage';
+import { FILE_ROUTE, fileUrl } from '$lib/server/utils/storage';
 import { isHttpError } from '@sveltejs/kit';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,9 +12,10 @@ const STORAGE_DIR = mkdtempSync(join(tmpdir(), 'orion-files-route-'));
 const BASE_URL = 'https://orion.test';
 const FUCKMESH_ORIGIN = 'https://fuckmesh.example.com';
 const PRIVATE_KEY = 'print_requests/req-1/up-1';
+const PROJECT_KEY = "print_project_files/req-1/file-1/Rover arm's 100% [final] 設計 v2.3mf";
 const PUBLIC_KEY = 'inventory/item.png';
 
-for (const key of [PRIVATE_KEY, PUBLIC_KEY]) {
+for (const key of [PRIVATE_KEY, PROJECT_KEY, PUBLIC_KEY]) {
   mkdirSync(dirname(join(STORAGE_DIR, key)), { recursive: true });
   writeFileSync(join(STORAGE_DIR, key), 'solid part');
 }
@@ -23,7 +24,7 @@ afterAll(() => rmSync(STORAGE_DIR, { recursive: true, force: true }));
 
 function get(path: string) {
   const url = new URL(path, BASE_URL);
-  const key = url.pathname.slice(FILE_ROUTE.length + 1);
+  const key = decodeURIComponent(url.pathname.slice(FILE_ROUTE.length + 1));
   return GET({ params: { key }, url } as unknown as Parameters<typeof GET>[0]);
 }
 
@@ -54,6 +55,19 @@ describe('GET /files/[...key]', () => {
   it('rejects a private file without a signature', async () => {
     const error = await caught(() => get(`${FILE_ROUTE}/${PRIVATE_KEY}`));
 
+    expect(isHttpError(error, HTTP_STATUS.FORBIDDEN)).toBe(true);
+  });
+
+  it('gives a project file its name with no session, but not with a changed signature', async () => {
+    const url = fileUrl(PROJECT_KEY);
+
+    const response = await get(url);
+    const error = await caught(() => get(url.replace(/signature=./, 'signature=_')));
+
+    expect(await response.text()).toBe('solid part');
+    expect(response.headers.get('Content-Disposition')).toContain(
+      encodeURIComponent('[final] 設計 v2.3mf'),
+    );
     expect(isHttpError(error, HTTP_STATUS.FORBIDDEN)).toBe(true);
   });
 
